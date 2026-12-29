@@ -1,119 +1,90 @@
-<p align="center">
-  <img src="assets/logo-512.png" alt="Sentinel AI Logo" width="128" height="128">
-</p>
+# Sentinel AI 🛡️
 
-<h1 align="center">Sentinel AI</h1>
+![Python](https://img.shields.io/badge/PYTHON-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FASTAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLITE_FTS5-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JAVASCRIPT-323330?style=for-the-badge&logo=javascript&logoColor=F7DF1E)
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
+![Windows](https://img.shields.io/badge/WINDOWS-0078D4?style=for-the-badge&logo=windows&logoColor=white)
 
-<p align="center">
-  <strong>Intelligent Device Diagnostic, Security &amp; 3-Level Safe Repair Software</strong><br>
-  <a href="https://github.com/kaustubhbendre/sentinel-ai/releases/latest"><strong>Download SentinelAI.exe for Windows (v2.0.0)</strong></a>
-</p>
+## What is this?
 
-Sentinel AI is a lightweight, privacy-first Python application that inspects your device, explains problems in plain English, automatically handles safe minor fixes, asks your permission before moderate changes, and points you to professional repair for serious faults.
+Sentinel AI is an intelligent, privacy-first device diagnostic, security, and 3-level safe repair software built to keep laptops, desktops, and supported devices healthy.
 
-Built on top of the original BSc IT final-year multi-agent prototype (kept available via `--legacy`).
+Download the [Windows Release (v2.0.0)](https://github.com/kaustubhbendre/sentinel-ai/releases/latest).
 
----
+**This software is free and open-source under the MIT License.** You can fork, run, or customize it for your own use. Please don't forget to leave a ⭐ if you like Sentinel AI!
 
-## Key Features
+![Sentinel AI Dashboard Preview](assets/dashboard-preview.png)
 
-- **Cross-Platform Device Diagnostics (`scanners/`):** Profiles device type (laptop/desktop/mobile), OS, CPU, RAM, storage, battery, uptime, temp-file clutter, exposed risky network ports, Windows Firewall/Defender status, and 24-hour application/system error counts.
-- **3-Level Safe Repair Engine (`actions/repair_engine.py`):**
-  - **Level 1 · Minor (Safe Auto):** Allow-listed cleanup strictly inside OS temp folders (skips symlinks, locked files, and recent files < 24h; dry-run supported).
-  - **Level 2 · Moderate (Approval Required):** Issues a short-lived, single-use approval token bound to the specific finding after explicit user confirmation.
-  - **Level 3 · Critical (Professional Guidance):** Never modifies the system automatically; explains likely root causes and recommends qualified repair.
-- **Offline AI & Knowledge Base (`rag/knowledge_store.py`, `actions/ai_advisor.py`):** Zero-bloat **SQLite FTS5** verified diagnostic patterns that work completely offline, with optional **Groq** enhancement (`llama-3.1-8b-instant`) for natural explanations.
-- **Security & Privacy First (`security/`):**
-  - PBKDF2-SHA256 password hashing (200,000 iterations) + HMAC-SHA256 expiring session tokens
-  - Role-Based Access Control (`admin`, `technician`, `standard`, `viewer`) + brute-force rate limiting
-  - **AES-256-GCM** encrypted scan report storage
-  - **SHA-256 hash-chained** tamper-evident audit log with live integrity verification
-  - **Ed25519** signature verification helper for secure software updates
-  - Never collects personal files, filenames, command-line arguments, usernames, hostnames, MAC addresses, or serial numbers
-- **Modern Local Web Dashboard (`api/server.py`, `web/`):** FastAPI + clean HTML/CSS/JS SPA (no Node/React build step, zero external CDN requests) featuring real-time SSE scan progress, radial health/security gauges, plain-English issue cards, approval dialogs, encrypted report history, printable/JSON exports, and audit-chain verification.
+## Features
 
----
+✅ Open source (MIT licensed — free to use and customize)  
+✅ Real-time device scanning (CPU, RAM, storage, battery, uptime, temp files, risky ports & Windows security posture)  
+✅ 3-level safe repair system (Level 1 auto-fix minor, Level 2 user-approved moderate, Level 3 expert guidance)  
+✅ Dry-run preview before cleaning stale OS temporary files  
+✅ Offline SQLite FTS5 knowledge base with optional Groq AI plain-English explanations  
+✅ Strong security: PBKDF2-SHA256 auth, RBAC, AES-256-GCM encrypted reports & SHA-256 hash-chained audit log  
+✅ Ed25519 signature verification helper for secure software updates  
+✅ Privacy-first: never scans personal files, filenames, hostnames, or usernames  
+✅ Standalone Windows executable (`SentinelAI.exe`) with custom logo & auto-opening browser dashboard  
+✅ REST + mobile companion API (`POST /api/mobile/scan`) ready for future Android/iOS apps  
 
 ## Quick Start
 
+### Option 1: Download Windows App (Easiest)
+1. Download **`SentinelAI.exe`** from the [Latest Release](https://github.com/kaustubhbendre/sentinel-ai/releases/latest).
+2. Double-click to launch — your browser opens automatically to `http://127.0.0.1:8000`.
+3. Create your local Admin account and click **Scan Device**.
+
+### Option 2: Run from Source
 ```bash
 git clone https://github.com/kaustubhbendre/sentinel-ai.git
 cd sentinel-ai
 pip install -r requirements.txt
-```
-
-Optional: copy `.env.example` to `.env` and add `GROQ_API_KEY` if you want live Groq LLM explanations (works 100% offline without it).
-
-### Launch the Desktop App (Auto-Opens Browser)
-```bash
 python launcher.py
 ```
-Or start the FastAPI server directly:
-```bash
-python main.py --web
-```
-Open **http://127.0.0.1:8000** in your browser. On first launch, you'll be prompted to create your local Admin account.
 
-### Build Standalone Windows `.exe`
+### Other Commands
 ```bash
-pip install pyinstaller
-python build_exe.py
-```
-Outputs `dist/SentinelAI.exe`. When running as a packaged executable, encrypted user data is stored safely inside `%LOCALAPPDATA%\SentinelAI\data`.
-
-### Companion Mobile / Tablet API (`POST /api/mobile/scan`)
-Android, iOS, and tablet companion apps can authenticate via `/api/auth/login` and send permitted telemetry (battery %, storage/RAM %, OS version, crash count, OS security flag) to `POST /api/mobile/scan` to receive the same health score, encrypted report storage, and Level 1 / 2 / 3 plain-English guidance.
-
-### Run a Quick Terminal Scan
-```bash
-python main.py
-python main.py --json
+python main.py                  # Quick terminal device scan
+python main.py --json           # Export scan report as JSON
+python main.py --web            # Start FastAPI server only
+python main.py --legacy         # Run legacy multi-agent demo loop
+python build_exe.py             # Build standalone Windows SentinelAI.exe
+pytest tests -v                 # Run automated test suite (47 tests)
 ```
 
-### Run the Legacy Simulated Multi-Agent Demo
-```bash
-python main.py --legacy --cycles 3
-```
-
-### Run Tests
-```bash
-pytest tests -v
-```
-
----
+Optional: copy `.env.example` to `.env` and add `GROQ_API_KEY` for live Groq LLM explanations (works 100% offline without it).
 
 ## Project Structure
 
 ```text
 sentinel-ai/
-├── scanners/              # Real cross-platform device profiling & health/security scanners
-├── actions/               # 3-level safe RepairEngine, AIAdvisor, and legacy ActionEngine
-├── rag/                   # Offline SQLite FTS5 KnowledgeStore & RAGEngine
-├── security/              # PBKDF2/RBAC auth, AES-256-GCM vault, Ed25519 updates, audit chain
-├── api/                   # FastAPI REST + SSE streaming backend
-├── web/                   # Lightweight, offline-first HTML/CSS/JS dashboard SPA
-├── agents/                # Shared BaseAgent/Anomaly/Severity/RepairLevel + legacy monitors
-├── orchestrator/          # Hardened LangGraph multi-agent pipeline (legacy demo)
-├── utils/                 # Incident logging helpers
-├── tests/                 # Unit, security, scanner, and FastAPI end-to-end tests
-├── main.py                # Unified CLI & web launcher
-├── requirements.txt       # Minimal, fast-installing dependencies
-└── .env.example           # Configuration template
+├── scanners/       # Cross-platform device profiler, health, temp & security scanners
+├── actions/        # 3-level RepairEngine, AIAdvisor, and legacy ActionEngine
+├── rag/            # Offline SQLite FTS5 KnowledgeStore & RAGEngine
+├── security/       # PBKDF2/RBAC auth, AES-256-GCM vault, Ed25519 & audit chain
+├── api/            # FastAPI REST + SSE progress + mobile companion API
+├── web/            # Lightweight HTML/CSS/JS dashboard SPA (no build step)
+├── assets/         # Custom logo, Windows .ico & dashboard preview
+├── tests/          # Unit, security, scanner & API tests (47 passing)
+├── launcher.py     # Auto-opening local desktop launcher
+├── build_exe.py    # PyInstaller single-file .exe builder
+└── main.py         # Unified CLI & server entrypoint
 ```
 
----
+## Integrity (v2.0.0)
 
-## Platform Notes
-
-- **Windows / Linux / macOS:** Full read-only CPU, RAM, disk, battery, uptime, temp-cache, and listening-port scanning; Windows additionally probes Firewall, Defender real-time protection, and 24-hour Application/System Event Log error counts.
-- **Android / iOS / Tablets (Next Phase):** The FastAPI `/api/*` contract is ready for a thin mobile client. Because mobile OS sandboxes restrict system-level repairs, mobile builds will focus on permitted health telemetry (battery, storage, memory, connectivity, OS security posture).
-
----
+`SentinelAI.exe` SHA-256:  
+`579831FD1F5B4CE51A845B14B6F595C7BDCF138D9828284470BAE6275DC2F552`
 
 ## Author
 
 **Kaustubh Bendre** — BSc IT, Mumbai University  
-[GitHub](https://github.com/kaustubhbendre) · [LinkedIn](https://www.linkedin.com/in/kaustubh-bendre-47b0502a9/)
+[GitHub](https://github.com/kaustubhbendre) · [LinkedIn](https://www.linkedin.com/in/kaustubh-bendre-47b0502a9/) · [Portfolio](https://kaustubhbendre.github.io/devdeck-portfolio/)
 
 ## License
-MIT License
+
+This project is licensed under the [MIT License](LICENSE).
