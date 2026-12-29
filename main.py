@@ -1,11 +1,12 @@
 """
 main.py
-CLI entry point for Sentinel AI — Intelligent Device Diagnostic, Security & Repair Software.
+Entry point for Sentinel AI — Intelligent Device Diagnostic, Security & Repair Software.
 
 Usage:
-  python main.py           # Run real read-only device diagnostic scan
+  python main.py           # Run real read-only device diagnostic scan in terminal
+  python main.py --web     # Launch Sentinel AI web dashboard at http://127.0.0.1:8000
   python main.py --json    # Output scan report as JSON
-  python main.py --legacy  # Run legacy simulated IT/Business multi-agent demo loop
+  python main.py --legacy  # Run legacy simulated IT/Business demo loop
 """
 
 import argparse
@@ -13,7 +14,7 @@ import json
 import os
 import sys
 
-# Ensure project root is importable
+# Make project modules importable when run from any directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -76,6 +77,18 @@ def run_device_scan(as_json: bool = False) -> int:
     return 0
 
 
+def run_web_dashboard(host: str = "127.0.0.1", port: int = 8000) -> int:
+    import uvicorn
+
+    print("=" * 64)
+    print("  SENTINEL AI -- Web Dashboard Starting")
+    print(f"  Open in browser: http://{host}:{port}")
+    print("  Press Ctrl+C to stop.")
+    print("=" * 64)
+    uvicorn.run("api.server:app", host=host, port=port, log_level="info")
+    return 0
+
+
 def run_legacy_demo(cycles: int = 3) -> int:
     from orchestrator import Orchestrator
 
@@ -100,11 +113,16 @@ def run_legacy_demo(cycles: int = 3) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sentinel AI Device Diagnostic & Security Scanner")
+    parser.add_argument("--web", action="store_true", help="Start the local FastAPI web dashboard")
+    parser.add_argument("--host", default="127.0.0.1", help="Host interface for --web (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="Port for --web (default: 8000)")
     parser.add_argument("--json", action="store_true", help="Output full scan report as JSON")
     parser.add_argument("--legacy", action="store_true", help="Run legacy simulated IT/Business demo loop")
     parser.add_argument("--cycles", type=int, default=3, help="Number of cycles for --legacy mode")
     args = parser.parse_args()
 
+    if args.web:
+        return run_web_dashboard(host=args.host, port=args.port)
     if args.legacy:
         return run_legacy_demo(cycles=max(1, args.cycles))
     return run_device_scan(as_json=args.json)

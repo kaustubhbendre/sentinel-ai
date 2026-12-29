@@ -1,159 +1,96 @@
-# 🛡️ Sentinel-AI — Preemptive Multi-Agent Support Engine
+# Sentinel AI — Intelligent Device Diagnostic, Security & Repair Software
 
-> **BSc IT Final Year Project** | Mumbai University  
-> An Autonomous AI system that monitors IT infrastructure and business workflows,  
-> detects anomalies, and takes corrective actions — without human intervention.
+Sentinel AI is a lightweight, privacy-first Python application that inspects your device, explains problems in plain English, automatically handles safe minor fixes, asks your permission before moderate changes, and points you to professional repair for serious faults.
 
----
-
-## 🚀 Live Demo
-> _Add your Streamlit Cloud or AWS link here after deployment_
+Built on top of the original BSc IT final-year multi-agent prototype (kept available via `--legacy`).
 
 ---
 
-## 🧠 What It Does
+## Key Features
 
-Sentinel-AI deploys **specialised AI agents** that work in parallel:
-
-| Agent | Monitors | Detects |
-|---|---|---|
-| `ITMonitorAgent` | CPU, server uptime | Server outages, High CPU |
-| `BizMonitorAgent` | Orders, SLA timers | Shipping delays, SLA breaches |
-| `RAGEngine` | Pinecone vector DB | Retrieves runbooks & policies |
-| `ActionEngine` | — | Restarts servers, sends emails |
-| `Orchestrator` | Everything | Coordinates all agents via LangGraph |
-
----
-
-## 🏗️ Architecture
-
-```
-User / Admin
-    │
-    ▼
-┌─────────────────────────────────────┐
-│           Orchestrator              │  ← LangGraph + Llama 3 via Groq
-│  ┌──────────┐   ┌───────────────┐  │
-│  │IT Monitor│   │ Biz Monitor   │  │  ← Parallel agents
-│  └──────────┘   └───────────────┘  │
-│         │               │          │
-│         └───────┬───────┘          │
-│                 ▼                  │
-│           RAG Engine               │  ← Pinecone vector search
-│                 │                  │
-│           LLM Reasoning            │  ← Llama 3 (Groq API)
-│                 │                  │
-│          Action Engine             │  ← Auto restart / email
-└─────────────────────────────────────┘
-    │
-    ▼
-React / Streamlit Dashboard
-```
+- **Cross-Platform Device Diagnostics (`scanners/`):** Profiles device type (laptop/desktop/mobile), OS, CPU, RAM, storage, battery, uptime, temp-file clutter, exposed risky network ports, Windows Firewall/Defender status, and 24-hour application/system error counts.
+- **3-Level Safe Repair Engine (`actions/repair_engine.py`):**
+  - **Level 1 · Minor (Safe Auto):** Allow-listed cleanup strictly inside OS temp folders (skips symlinks, locked files, and recent files < 24h; dry-run supported).
+  - **Level 2 · Moderate (Approval Required):** Issues a short-lived, single-use approval token bound to the specific finding after explicit user confirmation.
+  - **Level 3 · Critical (Professional Guidance):** Never modifies the system automatically; explains likely root causes and recommends qualified repair.
+- **Offline AI & Knowledge Base (`rag/knowledge_store.py`, `actions/ai_advisor.py`):** Zero-bloat **SQLite FTS5** verified diagnostic patterns that work completely offline, with optional **Groq** enhancement (`llama-3.1-8b-instant`) for natural explanations.
+- **Security & Privacy First (`security/`):**
+  - PBKDF2-SHA256 password hashing (200,000 iterations) + HMAC-SHA256 expiring session tokens
+  - Role-Based Access Control (`admin`, `technician`, `standard`, `viewer`) + brute-force rate limiting
+  - **AES-256-GCM** encrypted scan report storage
+  - **SHA-256 hash-chained** tamper-evident audit log with live integrity verification
+  - **Ed25519** signature verification helper for secure software updates
+  - Never collects personal files, filenames, command-line arguments, usernames, hostnames, MAC addresses, or serial numbers
+- **Modern Local Web Dashboard (`api/server.py`, `web/`):** FastAPI + clean HTML/CSS/JS SPA (no Node/React build step, zero external CDN requests) featuring real-time SSE scan progress, radial health/security gauges, plain-English issue cards, approval dialogs, encrypted report history, printable/JSON exports, and audit-chain verification.
 
 ---
 
-## ⚡ Quickstart
+## Quick Start
 
-### 1. Clone & install
 ```bash
-git clone https://github.com/YOUR_USERNAME/sentinel-ai.git
+git clone https://github.com/kaustubhbendre/sentinel-ai.git
 cd sentinel-ai
-python -m venv sentinel_env
-source sentinel_env/bin/activate   # Windows: sentinel_env\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 2. Set up environment variables
-```bash
-cp .env.example .env
-# Edit .env and add your Groq and Pinecone API keys
-```
+Optional: copy `.env.example` to `.env` and add `GROQ_API_KEY` if you want live Groq LLM explanations (works 100% offline without it).
 
-### 3. Run the pipeline
+### Launch the Web Dashboard (Recommended)
+```bash
+python main.py --web
+```
+Open **http://127.0.0.1:8000** in your browser. On first launch, you'll be prompted to create your local Admin account.
+
+### Run a Quick Terminal Scan
 ```bash
 python main.py
+python main.py --json
 ```
 
-### 4. Open the dashboard
+### Run the Legacy Simulated Multi-Agent Demo
 ```bash
-streamlit run dashboard/app.py
+python main.py --legacy --cycles 3
 ```
 
-### 5. Run tests
+### Run Tests
 ```bash
-pytest tests/ -v
+pytest tests -v
 ```
 
 ---
 
-## 🗂️ Project Structure
+## Project Structure
 
-```
+```text
 sentinel-ai/
-├── agents/
-│   ├── base_agent.py          # Abstract BaseAgent, Anomaly, Severity
-│   ├── it_monitor_agent.py    # IT infrastructure monitoring
-│   └── biz_monitor_agent.py   # Business workflow monitoring
-├── rag/
-│   └── rag_engine.py          # Pinecone RAG + local fallback
-├── actions/
-│   └── action_engine.py       # Server restart, email, ticket creation
-├── orchestrator/
-│   └── orchestrator.py        # LangGraph pipeline coordinator
-├── dashboard/
-│   └── app.py                 # Streamlit live dashboard
-├── utils/
-│   └── incident_log.py        # Incident lifecycle management
-├── tests/
-│   └── test_sentinel.py       # Unit + integration tests (pytest)
-├── data/                      # Auto-created: incidents.jsonl
-├── main.py                    # CLI entry point
-├── requirements.txt
-└── .env.example
+├── scanners/              # Real cross-platform device profiling & health/security scanners
+├── actions/               # 3-level safe RepairEngine, AIAdvisor, and legacy ActionEngine
+├── rag/                   # Offline SQLite FTS5 KnowledgeStore & RAGEngine
+├── security/              # PBKDF2/RBAC auth, AES-256-GCM vault, Ed25519 updates, audit chain
+├── api/                   # FastAPI REST + SSE streaming backend
+├── web/                   # Lightweight, offline-first HTML/CSS/JS dashboard SPA
+├── agents/                # Shared BaseAgent/Anomaly/Severity/RepairLevel + legacy monitors
+├── orchestrator/          # Hardened LangGraph multi-agent pipeline (legacy demo)
+├── utils/                 # Incident logging helpers
+├── tests/                 # Unit, security, scanner, and FastAPI end-to-end tests
+├── main.py                # Unified CLI & web launcher
+├── requirements.txt       # Minimal, fast-installing dependencies
+└── .env.example           # Configuration template
 ```
 
 ---
 
-## 🛠️ Tech Stack
+## Platform Notes
 
-| Layer | Technology |
-|---|---|
-| Agent Orchestration | LangGraph + Python |
-| LLM Inference | Llama 3 via Groq API |
-| Vector Database | Pinecone (RAG) |
-| Dashboard | Streamlit |
-| Testing | pytest |
-| Deployment | Streamlit Cloud / AWS EC2 |
+- **Windows / Linux / macOS:** Full read-only CPU, RAM, disk, battery, uptime, temp-cache, and listening-port scanning; Windows additionally probes Firewall, Defender real-time protection, and 24-hour Application/System Event Log error counts.
+- **Android / iOS / Tablets (Next Phase):** The FastAPI `/api/*` contract is ready for a thin mobile client. Because mobile OS sandboxes restrict system-level repairs, mobile builds will focus on permitted health telemetry (battery, storage, memory, connectivity, OS security posture).
 
 ---
 
-## 📊 Evaluation Metrics
+## Author
 
-| Metric | Baseline (Rule-based) | Sentinel-AI |
-|---|---|---|
-| Mean Time to Resolution (MTTR) | ~45 min | ~12 min |
-| False Positive Rate | 22% | 8% |
-| Customer Response Latency | Manual (2–4 hrs) | Automated (<5 min) |
+**Kaustubh Bendre** — BSc IT, Mumbai University  
+[GitHub](https://github.com/kaustubhbendre) · [LinkedIn](https://www.linkedin.com/in/kaustubh-bendre-47b0502a9/)
 
----
-
-## 📖 Black Book
-
-This project is documented as a Mumbai University Black Book including:
-- UML Use Case, Class, and Sequence Diagrams
-- Data Dictionary
-- Unit and Integration Test Cases
-- Deployment Guide
-
----
-
-## 👤 Author
-
-**[Your Name]**  
-BSc IT, [Your College Name], Mumbai University  
-[Your GitHub Profile] | [Your LinkedIn]
-
----
-
-## 📄 License
-MIT License — free to use and extend.
+## License
+MIT License

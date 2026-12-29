@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sentinel AI — Device Health, Security &amp; Repair</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+  <!-- Auth / First-Time Setup Screen -->
+  <div id="auth-screen" class="auth-backdrop">
+    <div class="auth-card">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-4z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Sentinel AI</h1>
+          <p class="muted">Device Diagnostic, Security &amp; Repair</p>
+        </div>
+      </div>
+
+      <h2 id="auth-heading">Sign in to your dashboard</h2>
+      <p id="auth-subtitle" class="muted small">
+        All diagnostics stay on your device by default. Only essential health metrics are read.
+      </p>
+
+      <div id="auth-tabs" class="segmented">
+        <button type="button" id="tab-login" class="seg-btn active">Sign In</button>
+        <button type="button" id="tab-register" class="seg-btn">Create Account</button>
+      </div>
+
+      <form id="auth-form" autocomplete="off">
+        <label class="field">
+          <span>Username</span>
+          <input id="auth-username" type="text" required minlength="3" maxlength="32" placeholder="e.g. kaustubh">
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="auth-password" type="password" required minlength="8" maxlength="128" placeholder="At least 8 characters">
+        </label>
+        <label id="role-field" class="field hidden">
+          <span>Account Role</span>
+          <select id="auth-role">
+            <option value="standard">Standard User (Scan &amp; Safe Repair)</option>
+            <option value="viewer">Viewer (Read-Only Reports)</option>
+          </select>
+        </label>
+        <p id="auth-error" class="form-error hidden"></p>
+        <button type="submit" id="auth-submit" class="btn btn-primary btn-full">Sign In</button>
+      </form>
+      <p class="tiny muted privacy-note">
+        Protected with PBKDF2-SHA256, AES-256-GCM encrypted reports, and a hash-chained audit trail.
+      </p>
+    </div>
+  </div>
+
+  <!-- Main Application Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand-lockup sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-4z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">Sentinel AI</div>
+          <div id="ai-mode-pill" class="pill pill-subtle">Offline KB</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button type="button" class="nav-item active" data-view="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          Overview
+        </button>
+        <button type="button" class="nav-item" data-view="issues">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+          Detected Issues
+          <span id="nav-issue-count" class="nav-badge hidden">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+          Health Reports
+        </button>
+        <button type="button" class="nav-item" data-view="security">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Security &amp; Audit
+        </button>
+        <button type="button" class="nav-item" data-view="kb">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+          Knowledge Base
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div class="user-avatar" id="user-avatar">U</div>
+          <div class="user-meta">
+            <div id="user-name" class="user-name">User</div>
+            <div id="user-role" class="user-role muted tiny">standard</div>
+          </div>
+        </div>
+        <button type="button" id="logout-btn" class="btn btn-ghost btn-full">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h2 id="page-title">Device Overview</h2>
+          <p id="page-subtitle" class="muted small">Check system health, security status, and safe repairs in one click.</p>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" id="scan-btn" class="btn btn-primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+            Scan Device
+          </button>
+        </div>
+      </header>
+
+      <!-- Real-Time Scan Progress Banner -->
+      <section id="scan-progress" class="card progress-card hidden">
+        <div class="progress-head">
+          <div>
+            <strong id="scan-step-label">Preparing diagnostic scan...</strong>
+            <p class="muted tiny">Read-only mode — no personal files are scanned and nothing is modified.</p>
+          </div>
+          <span id="scan-pct-label" class="mono accent">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="scan-progress-fill" class="progress-fill"></div>
+        </div>
+      </section>
+
+      <!-- OVERVIEW VIEW -->
+      <section id="view-overview" class="view active">
+        <div class="grid-3">
+          <div class="card gauge-card">
+            <div class="gauge-wrap">
+              <svg viewBox="0 0 120 120" class="gauge">
+                <circle class="gauge-bg" cx="60" cy="60" r="50"/>
+                <circle id="health-ring" class="gauge-fg" cx="60" cy="60" r="50"/>
+              </svg>
+              <div class="gauge-center">
+                <span id="health-score-val" class="gauge-value">--</span>
+                <span class="gauge-label muted">Health</span>
+              </div>
+            </div>
+            <div id="health-status-label" class="status-chip chip-idle">Not scanned yet</div>
+          </div>
+
+          <div class="card gauge-card">
+            <div class="gauge-wrap">
+              <svg viewBox="0 0 120 120" class="gauge">
+                <circle class="gauge-bg" cx="60" cy="60" r="50"/>
+                <circle id="security-ring" class="gauge-fg gauge-cyan" cx="60" cy="60" r="50"/>
+              </svg>
+              <div class="gauge-center">
+                <span id="security-score-val" class="gauge-value">--</span>
+                <span class="gauge-label muted">Security</span>
+              </div>
+            </div>
+            <div id="security-status-label" class="status-chip chip-idle">Awaiting scan</div>
+          </div>
+
+          <div class="card device-card">
+            <div class="card-head">
+              <h3>Device Information</h3>
+              <span id="device-type-badge" class="pill pill-cyan">Detecting...</span>
+            </div>
+            <dl id="device-specs" class="specs-list">
+              <div><dt>Operating System</dt><dd id="spec-os">--</dd></div>
+              <div><dt>Processor</dt><dd id="spec-cpu">--</dd></div>
+              <div><dt>Memory (RAM)</dt><dd id="spec-ram">--</dd></div>
+              <div><dt>Storage Free</dt><dd id="spec-disk">--</dd></div>
+              <div><dt>Battery</dt><dd id="spec-battery">--</dd></div>
+              <div><dt>Access Scope</dt><dd id="spec-scope">Standard User</dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="card ai-banner">
+          <div class="ai-banner-text">
+            <span class="pill pill-purple">AI Diagnostic Summary</span>
+            <h3 id="ai-headline">Ready to inspect your device</h3>
+            <p id="ai-overview" class="muted">
+              Click <strong>Scan Device</strong> above to check performance, storage clutter, battery health, app errors, and security status.
+            </p>
+          </div>
+          <div class="ai-banner-actions">
+            <button type="button" id="autofix-btn" class="btn btn-emerald" disabled>Auto-Fix Minor Issues</button>
+            <button type="button" id="view-issues-btn" class="btn btn-ghost">View Issues</button>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card level-card level-1">
+            <div class="level-top">
+              <span class="pill pill-emerald">Level 1 · Safe</span>
+              <strong id="count-l1" class="level-num">0</strong>
+            </div>
+            <h4>Minor Issues</h4>
+            <p class="muted small">Safe, routine fixes like clearing stale OS temp files. Eligible for automatic repair.</p>
+          </div>
+          <div class="card level-card level-2">
+            <div class="level-top">
+              <span class="pill pill-amber">Level 2 · Permission</span>
+              <strong id="count-l2" class="level-num">0</strong>
+            </div>
+            <h4>Moderate Issues</h4>
+            <p class="muted small">Requires your review and explicit permission before Sentinel AI proceeds.</p>
+          </div>
+          <div class="card level-card level-3">
+            <div class="level-top">
+              <span class="pill pill-rose">Level 3 · Expert</span>
+              <strong id="count-l3" class="level-num">0</strong>
+            </div>
+            <h4>Critical Issues</h4>
+            <p class="muted small">No risky auto-edits. Explains likely causes and recommends professional service.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- DETECTED ISSUES VIEW -->
+      <section id="view-issues" class="view">
+        <div class="filter-bar">
+          <div class="segmented" id="issue-filters">
+            <button type="button" class="seg-btn active" data-filter="all">All</button>
+            <button type="button" class="seg-btn" data-filter="level_1_auto">Level 1 · Safe</button>
+            <button type="button" class="seg-btn" data-filter="level_2_approval">Level 2 · Approval</button>
+            <button type="button" class="seg-btn" data-filter="level_3_professional">Level 3 · Critical</button>
+          </div>
+          <button type="button" id="issues-autofix-btn" class="btn btn-emerald btn-sm" disabled>Preview / Auto-Fix L1</button>
+        </div>
+        <div id="issues-container" class="stack">
+          <div class="card empty-state">
+            <h3>No scan run yet</h3>
+            <p class="muted">Run a device scan to detect problems and get plain-English solutions.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- HEALTH REPORTS VIEW -->
+      <section id="view-reports" class="view">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Encrypted Scan History</h3>
+              <p class="muted small">Every report is encrypted at rest using AES-256-GCM.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="export-json-btn" class="btn btn-ghost btn-sm" disabled>Export JSON</button>
+              <button type="button" id="print-report-btn" class="btn btn-ghost btn-sm" disabled>Print Report</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Scan ID</th>
+                  <th>Date (UTC)</th>
+                  <th>Device</th>
+                  <th>Health</th>
+                  <th>Security</th>
+                  <th>Findings</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="reports-tbody">
+                <tr><td colspan="7" class="muted center">No saved reports yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECURITY & AUDIT VIEW -->
+      <section id="view-security" class="view">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Security Protection Status</h3>
+            <ul class="check-list">
+              <li><span class="dot dot-ok"></span> Password Hashing: <strong>PBKDF2-SHA256 (200,000 iterations)</strong></li>
+              <li><span class="dot dot-ok"></span> Stored Scan Reports: <strong>AES-256-GCM Encrypted</strong></li>
+              <li><span class="dot dot-ok"></span> Access Control: <strong>Role-Based (Admin / Technician / Standard / Viewer)</strong></li>
+              <li><span class="dot dot-ok"></span> Repair Safety: <strong>Single-Use Approval Tokens for Level 2</strong></li>
+              <li><span class="dot dot-ok"></span> Privacy Policy: <strong>Zero Personal Files, Hostnames, or Usernames Collected</strong></li>
+              <li><span class="dot dot-ok"></span> Software Updates: <strong>Ed25519 Signature Verification Ready</strong></li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Tamper-Evident Audit Chain</h3>
+              <button type="button" id="verify-audit-btn" class="btn btn-ghost btn-sm">Verify Chain</button>
+            </div>
+            <p id="audit-integrity-status" class="muted small">Admin or Technician role required to inspect audit events.</p>
+            <div id="audit-chain-badge" class="status-chip chip-idle">Not checked</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Recent Audit Events</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Time (UTC)</th>
+                  <th>Actor</th>
+                  <th>Event</th>
+                  <th>Outcome</th>
+                  <th>Hash Prefix</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody">
+                <tr><td colspan="6" class="muted center">Open this tab as Admin or Technician to load audit logs.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- KNOWLEDGE BASE VIEW -->
+      <section id="view-kb" class="view">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Verified Diagnostic Knowledge Base (Offline SQLite FTS5)</h3>
+              <p class="muted small">Search plain-English troubleshooting steps for system, storage, battery, and security issues.</p>
+            </div>
+          </div>
+          <div class="search-row">
+            <input id="kb-search" type="search" placeholder="Search issues (e.g. battery, disk, firewall, cpu)...">
+            <button type="button" id="kb-search-btn" class="btn btn-primary btn-sm">Search</button>
+          </div>
+          <div id="kb-results" class="stack mt-16"></div>
+        </div>
+
+        <div id="kb-learn-card" class="card hidden">
+          <h3>Teach Sentinel AI a Verified Pattern</h3>
+          <form id="kb-learn-form" class="learn-grid">
+            <input id="learn-key" placeholder="pattern_key (e.g. wifi_disconnect)" required>
+            <input id="learn-title" placeholder="Short title" required>
+            <select id="learn-category">
+              <option value="performance">Performance</option>
+              <option value="storage">Storage</option>
+              <option value="memory">Memory</option>
+              <option value="security">Security</option>
+              <option value="battery">Battery</option>
+              <option value="stability">Stability</option>
+              <option value="general">General</option>
+            </select>
+            <select id="learn-level">
+              <option value="level_1_auto">Level 1 · Safe Auto</option>
+              <option value="level_2_approval" selected>Level 2 · User Approval</option>
+              <option value="level_3_professional">Level 3 · Professional Repair</option>
+            </select>
+            <textarea id="learn-cause" rows="2" placeholder="Likely root cause in simple English" required></textarea>
+            <textarea id="learn-steps" rows="3" placeholder="Step-by-step fix guidance" required></textarea>
+            <button type="submit" class="btn btn-primary btn-sm">Save Verified Pattern</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Approval Confirmation Modal -->
+  <div id="approval-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <span class="pill pill-amber">Permission Required · Level 2</span>
+      <h3 id="modal-title">Approve Recommended Action?</h3>
+      <p id="modal-desc" class="muted"></p>
+      <div class="modal-box">
+        <strong>What will happen:</strong>
+        <p id="modal-action" class="small"></p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="modal-confirm" class="btn btn-primary">Approve &amp; Proceed</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
