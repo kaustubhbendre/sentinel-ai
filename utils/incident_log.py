@@ -6,6 +6,7 @@ Persists to SENTINEL_DATA_DIR/incidents.jsonl (default: <repo>/data/incidents.js
 
 import json
 import os
+import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -20,6 +21,12 @@ def get_data_dir() -> Path:
     configured = os.getenv("SENTINEL_DATA_DIR", "").strip()
     if configured:
         return Path(configured).expanduser().resolve()
+    # When packaged as a standalone executable, store data in a writable per-user folder.
+    if getattr(sys, "frozen", False):
+        if os.name == "nt":
+            base = os.getenv("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+            return Path(base) / "SentinelAI" / "data"
+        return Path.home() / ".local" / "share" / "sentinel-ai" / "data"
     return PROJECT_ROOT / "data"
 
 

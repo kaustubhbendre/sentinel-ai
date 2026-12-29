@@ -35,11 +35,25 @@ pip install -r requirements.txt
 
 Optional: copy `.env.example` to `.env` and add `GROQ_API_KEY` if you want live Groq LLM explanations (works 100% offline without it).
 
-### Launch the Web Dashboard (Recommended)
+### Launch the Desktop App (Auto-Opens Browser)
+```bash
+python launcher.py
+```
+Or start the FastAPI server directly:
 ```bash
 python main.py --web
 ```
 Open **http://127.0.0.1:8000** in your browser. On first launch, you'll be prompted to create your local Admin account.
+
+### Build Standalone Windows `.exe`
+```bash
+pip install pyinstaller
+python build_exe.py
+```
+Outputs `dist/SentinelAI.exe`. When running as a packaged executable, encrypted user data is stored safely inside `%LOCALAPPDATA%\SentinelAI\data`.
+
+### Companion Mobile / Tablet API (`POST /api/mobile/scan`)
+Android, iOS, and tablet companion apps can authenticate via `/api/auth/login` and send permitted telemetry (battery %, storage/RAM %, OS version, crash count, OS security flag) to `POST /api/mobile/scan` to receive the same health score, encrypted report storage, and Level 1 / 2 / 3 plain-English guidance.
 
 ### Run a Quick Terminal Scan
 ```bash
