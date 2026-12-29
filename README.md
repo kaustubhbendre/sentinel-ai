@@ -1,4 +1,13 @@
-# Sentinel AI — Intelligent Device Diagnostic, Security & Repair Software
+<p align="center">
+  <img src="assets/logo-512.png" alt="Sentinel AI Logo" width="128" height="128">
+</p>
+
+<h1 align="center">Sentinel AI</h1>
+
+<p align="center">
+  <strong>Intelligent Device Diagnostic, Security &amp; 3-Level Safe Repair Software</strong><br>
+  <a href="https://github.com/kaustubhbendre/sentinel-ai/releases/latest"><strong>Download SentinelAI.exe for Windows (v2.0.0)</strong></a>
+</p>
 
 Sentinel AI is a lightweight, privacy-first Python application that inspects your device, explains problems in plain English, automatically handles safe minor fixes, asks your permission before moderate changes, and points you to professional repair for serious faults.
 

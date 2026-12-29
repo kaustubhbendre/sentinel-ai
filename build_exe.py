@@ -31,6 +31,8 @@ def build() -> int:
         "sqlite3",
     ]
 
+    icon_path = ROOT / "assets" / "sentinel_ai.ico"
+
     cmd = [
         sys.executable,
         "-m",
@@ -49,6 +51,8 @@ def build() -> int:
         "--specpath",
         str(ROOT / "build"),
     ]
+    if icon_path.is_file():
+        cmd.extend(["--icon", str(icon_path)])
     for mod in hidden_imports:
         cmd.extend(["--hidden-import", mod])
     cmd.append(str(ROOT / "launcher.py"))
