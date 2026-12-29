@@ -1,19 +1,26 @@
 """
 actions/action_engine.py
-Executes autonomous actions decided by the Orchestrator.
-Supports: server restart, apology email, ticket creation.
+Executes remediation actions with collision-safe IDs, validation, and action logging.
+(Phase 2 will enforce Level 1/2/3 approval tokens & allow-listed real device repairs.)
 """
 
-import os
-import smtplib
 import json
+import os
+import re
+import smtplib
+import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
-from email.mime.text import MIMEText
+from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from typing import Optional
 from dotenv import load_dotenv
 
+from utils.incident_log import get_data_dir
+
 load_dotenv()
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 @dataclass
@@ -22,7 +29,7 @@ class ActionResult:
     action_type: str
     success: bool
     message: str
-    timestamp: datetime = field(default_factory=datetime.now)
+    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     details: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -37,134 +44,141 @@ class ActionResult:
 
 class ActionEngine:
     """
-    Executes pre-approved autonomous remediation actions.
-    Each method returns an ActionResult so the Orchestrator
-    knows whether to escalate or close the incident.
+    Executes remediation actions and records structured ActionResult objects.
     """
 
-    def __init__(self, action_type: str = "generic", confidence: float = 0.9):
+    def __init__(self, action_type: str = "generic", confidence: float = 0.9, auto_log: bool = False):
         self.action_type = action_type
         self.confidence = confidence
+        self.auto_log = auto_log
         self._email_sender = os.getenv("EMAIL_SENDER", "")
         self._email_password = os.getenv("EMAIL_PASSWORD", "")
 
-    # ── 1. Restart Server ──────────────────────────────────────────────────
-    def restart_server(self, server_name: str) -> ActionResult:
+    def restart_server(self, server_name: str, force_success: Optional[bool] = None) -> ActionResult:
         """
-        Attempts to restart a named server via SSH command.
-        TODO: Replace simulation with real paramiko SSH call.
-        
-        Real implementation:
-            import paramiko
-            client = paramiko.SSHClient()
-            client.connect(server_ip, username="admin", key_filename="~/.ssh/id_rsa")
-            stdin, stdout, stderr = client.exec_command("sudo systemctl restart myapp")
+        Legacy simulated server restart.
+        Real device repairs will use allow-listed handlers in Phase 2.
         """
         print(f"[ActionEngine] Attempting restart on: {server_name}")
-
-        # Simulate success (80% of the time in demo)
-        import random
-        success = random.random() > 0.2
+        if force_success is None:
+            import random
+            success = random.random() > 0.2
+        else:
+            success = bool(force_success)
 
         if success:
-            return ActionResult(
+            result = ActionResult(
                 action_type="restart_server",
                 success=True,
-                message=f"Server '{server_name}' restarted successfully.",
-                details={"server": server_name, "method": "ssh_restart"},
+                message=f"Server '{server_name}' restarted successfully (simulated).",
+                details={"server": server_name, "method": "simulated_restart"},
             )
         else:
-            return ActionResult(
+            result = ActionResult(
                 action_type="restart_server",
                 success=False,
                 message=f"Restart failed for '{server_name}'. Escalating to on-call engineer.",
-                details={"server": server_name, "error": "SSH timeout"},
+                details={"server": server_name, "error": "SSH timeout (simulated)"},
             )
+        if self.auto_log:
+            self.log_result(result)
+        return result
 
-    # ── 2. Send Apology Email ──────────────────────────────────────────────
-    def send_email(self, recipient: str, customer_name: str,
-                   order_id: str, delay_hours: float,
-                   llm_message: str = "") -> ActionResult:
-        """
-        Sends a personalised apology email to the customer.
-        Uses Gmail SMTP. Add EMAIL_SENDER and EMAIL_PASSWORD to .env.
-        """
+    def send_email(
+        self,
+        recipient: str,
+        customer_name: str,
+        order_id: str,
+        delay_hours: float,
+        llm_message: str = "",
+    ) -> ActionResult:
+        """Send a validated apology email via SMTP, or draft safely in demo mode."""
+        if not recipient or not _EMAIL_RE.match(recipient.strip()):
+            result = ActionResult(
+                action_type="send_email",
+                success=False,
+                message="Invalid or missing recipient email address.",
+                details={"order_id": order_id},
+            )
+            if self.auto_log:
+                self.log_result(result)
+            return result
+
+        recipient = recipient.strip()
         subject = f"Important Update About Your Order {order_id}"
+        body = llm_message.strip() or self._default_apology_template(customer_name, order_id, delay_hours)
 
-        # Use LLM-generated message if provided, else use default template
-        body = llm_message or self._default_apology_template(
-            customer_name, order_id, delay_hours
-        )
-
-        if (not self._email_sender
-                or self._email_sender == "youremail@gmail.com"
-                or not self._email_password
-                or self._email_password == "your_app_password_here"):
-            # Demo mode — print instead of sending
-            print(f"\n[ActionEngine] EMAIL (demo mode — not actually sent)")
-            print(f"  To: {recipient}")
-            print(f"  Subject: {subject}")
-            print(f"  Body:\n{body}\n")
-            return ActionResult(
+        if (
+            not self._email_sender
+            or self._email_sender == "youremail@gmail.com"
+            or not self._email_password
+            or self._email_password == "your_app_password_here"
+        ):
+            print(f"[ActionEngine] EMAIL drafted in demo mode for order {order_id}")
+            result = ActionResult(
                 action_type="send_email",
                 success=True,
                 message=f"Apology email drafted for {customer_name} (demo mode).",
                 details={"recipient": recipient, "order_id": order_id},
             )
+            if self.auto_log:
+                self.log_result(result)
+            return result
 
-        # Real SMTP send
         try:
             msg = MIMEMultipart("alternative")
             msg["Subject"] = subject
             msg["From"] = self._email_sender
             msg["To"] = recipient
-            msg.attach(MIMEText(body, "plain"))
+            msg.attach(MIMEText(body, "plain", "utf-8"))
 
-            with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as server:
                 server.login(self._email_sender, self._email_password)
                 server.sendmail(self._email_sender, recipient, msg.as_string())
 
-            return ActionResult(
+            result = ActionResult(
                 action_type="send_email",
                 success=True,
                 message=f"Apology email sent to {recipient}.",
                 details={"recipient": recipient, "order_id": order_id},
             )
         except Exception as e:
-            return ActionResult(
+            result = ActionResult(
                 action_type="send_email",
                 success=False,
                 message=f"Email failed: {e}",
                 details={"error": str(e)},
             )
+        if self.auto_log:
+            self.log_result(result)
+        return result
 
-    # ── 3. Create Support Ticket ───────────────────────────────────────────
-    def create_ticket(self, title: str, description: str,
-                      priority: str = "high") -> ActionResult:
-        """
-        Creates an incident ticket in your ticketing system.
-        TODO: Replace with real Jira/ServiceNow API call.
-        """
-        ticket_id = f"TKT-{int(datetime.now().timestamp())}"
+    def create_ticket(self, title: str, description: str, priority: str = "high") -> ActionResult:
+        """Create a local incident ticket with a collision-free ID."""
+        ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+        ticket_id = f"TKT-{ts}-{uuid.uuid4().hex[:8]}"
         print(f"[ActionEngine] Ticket created: {ticket_id} | {title}")
-        return ActionResult(
+        result = ActionResult(
             action_type="create_ticket",
             success=True,
             message=f"Ticket {ticket_id} created successfully.",
             details={"ticket_id": ticket_id, "title": title, "priority": priority},
         )
+        if self.auto_log:
+            self.log_result(result)
+        return result
 
-    def log_result(self, result: ActionResult) -> None:
-        """Write action result to a local log file."""
-        log_path = "data/action_log.jsonl"
-        os.makedirs("data", exist_ok=True)
-        with open(log_path, "a") as f:
-            f.write(json.dumps(result.to_dict()) + "\n")
-        print(f"[ActionEngine] Logged result → {log_path}")
+    def log_result(self, result: ActionResult, log_path: Optional[str] = None) -> str:
+        """Write action result to action_log.jsonl safely."""
+        target = os.path.abspath(log_path or str(get_data_dir() / "action_log.jsonl"))
+        parent = os.path.dirname(target)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(target, "a", encoding="utf-8") as f:
+            f.write(json.dumps(result.to_dict(), ensure_ascii=False) + "\n")
+        return target
 
-    # ── Private helpers ────────────────────────────────────────────────────
-    def _default_apology_template(self, name: str, order_id: str,
-                                  delay_hours: float) -> str:
+    def _default_apology_template(self, name: str, order_id: str, delay_hours: float) -> str:
         delay_days = int(delay_hours // 24)
         delay_str = f"{delay_days} day(s)" if delay_days >= 1 else f"{int(delay_hours)} hour(s)"
         return (
@@ -175,5 +189,5 @@ class ActionEngine:
             f"We are working urgently to resolve this and will provide an updated "
             f"delivery estimate within 24 hours. As a token of our apology, a 10% "
             f"discount has been applied to your next order.\n\n"
-            f"Thank you for your patience.\n\nWarm regards,\nSentinel-AI Support Team"
+            f"Thank you for your patience.\n\nWarm regards,\nSentinel AI Support Team"
         )

@@ -1,8 +1,7 @@
 """
 rag/rag_engine.py
-Retrieval-Augmented Generation engine.
-Stores runbooks, SLA policies, and customer data in Pinecone.
-Returns context strings that the Orchestrator feeds to the LLM.
+Local-first diagnostic knowledge base with optional Pinecone integration.
+(Phase 2 upgrades local lookup to SQLite FTS5 verified diagnostic patterns.)
 """
 
 import os
@@ -11,66 +10,124 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# ── Fallback local knowledge base (used when Pinecone is not connected) ───────
-# In production, these would be stored as vector embeddings in Pinecone.
+# ── Verified local knowledge base (offline & privacy-first) ──────────────────
 LOCAL_KNOWLEDGE_BASE = {
     "server_down": (
         "RUNBOOK: Server Down Procedure\n"
         "1. Attempt automated restart via SSH.\n"
-        "2. If restart fails, notify on-call engineer via PagerDuty.\n"
+        "2. If restart fails, notify on-call engineer.\n"
         "3. Check load balancer to redirect traffic.\n"
-        "4. Log incident with timestamp and affected services.\n"
-        "SLA: P0 incident — must be resolved within 1 hour."
+        "4. Log incident with timestamp and affected services."
     ),
     "high_cpu": (
         "RUNBOOK: High CPU Usage\n"
-        "1. Identify top processes using 'top' or 'htop'.\n"
-        "2. Kill runaway processes if safe to do so.\n"
-        "3. Consider horizontal scaling — spin up additional instance.\n"
-        "4. Alert DevOps team if sustained for > 10 minutes.\n"
-        "Threshold: Alert at 80%, critical at 95%."
+        "1. Identify top CPU-consuming processes.\n"
+        "2. Confirm whether the workload is expected (updates, antivirus scan, build).\n"
+        "3. Close unnecessary background apps or restart stuck services with user approval.\n"
+        "4. If sustained above 95% with overheating, schedule hardware cooling inspection."
+    ),
+    "low_memory": (
+        "RUNBOOK: High Memory (RAM) Pressure\n"
+        "1. Identify memory-heavy browser tabs or background applications.\n"
+        "2. Close unused apps safely after asking the user.\n"
+        "3. Check startup programs and disable unnecessary auto-launch entries.\n"
+        "4. Consider a RAM upgrade if usage stays above 85% during normal work."
+    ),
+    "low_disk": (
+        "RUNBOOK: Low Storage Space\n"
+        "1. Clear verified temporary/cache folders first (Level 1 safe cleanup).\n"
+        "2. Empty Recycle Bin / Trash only with user confirmation.\n"
+        "3. Identify large unused applications or installers.\n"
+        "4. Maintain at least 10-15% free space to keep OS updates and SSD health optimal."
+    ),
+    "temp_files_bloat": (
+        "RUNBOOK: Temporary File Cleanup\n"
+        "1. Temporary cache files in OS temp directories can accumulate and slow devices.\n"
+        "2. Only remove files older than a safe grace period inside allow-listed temp folders.\n"
+        "3. Never touch Documents, Desktop, Pictures, Downloads, or application user data."
+    ),
+    "battery_low": (
+        "RUNBOOK: Low Battery Advisory\n"
+        "1. Connect the device to a certified charger.\n"
+        "2. Enable battery saver mode and lower screen brightness.\n"
+        "3. Close high-CPU background applications draining power."
+    ),
+    "battery_critical": (
+        "RUNBOOK: Critical Battery Level\n"
+        "1. Save all open work immediately and connect power.\n"
+        "2. Check battery wear/cycle count; if fast drain persists, inspect battery health professionally."
+    ),
+    "runaway_process": (
+        "RUNBOOK: High-Usage Background Process\n"
+        "1. Verify whether the process is a legitimate OS or user task.\n"
+        "2. Ask user permission before terminating any process.\n"
+        "3. If unfamiliar and consuming excessive resources, run a full antivirus scan."
+    ),
+    "high_uptime": (
+        "RUNBOOK: Reboot Recommended\n"
+        "1. Device has been running for over 14 days without a full restart.\n"
+        "2. Save work and reboot to apply pending OS/security patches and clear memory fragmentation."
+    ),
+    "security_open_ports": (
+        "SECURITY GUIDE: Exposed Network Port\n"
+        "1. High-risk services (Telnet, SMB, RDP, databases) bound to all interfaces increase attack surface.\n"
+        "2. Restrict listening services to localhost (127.0.0.1) or block via firewall.\n"
+        "3. Ask user confirmation before altering firewall rules or stopping services."
+    ),
+    "security_firewall_off": (
+        "SECURITY GUIDE: Firewall Disabled\n"
+        "1. Re-enable OS firewall protection immediately after user confirmation.\n"
+        "2. Audit recently installed applications and network connections."
+    ),
+    "security_defender_off": (
+        "SECURITY GUIDE: Real-Time Antivirus Disabled\n"
+        "1. Re-enable Windows Defender / real-time protection.\n"
+        "2. Run a quick malware scan once protection is active."
+    ),
+    "app_crash": (
+        "RUNBOOK: Repeated Application Crashes\n"
+        "1. Check recent OS application error logs for the crashing program.\n"
+        "2. Update the application, graphics drivers, and OS patches.\n"
+        "3. If crashes persist after repair/reinstall, check RAM or disk health."
+    ),
+    "system_error": (
+        "RUNBOOK: Critical System Error Logs\n"
+        "1. Review OS critical event counts for unexpected shutdowns or driver faults.\n"
+        "2. Update chipset/GPU drivers and check storage SMART health.\n"
+        "3. Repeated unexpected kernel/power errors warrant professional hardware inspection."
     ),
     "shipping_delay": (
         "POLICY: Shipping Delay Response\n"
         "1. Send personalised apology email within 2 hours of detection.\n"
         "2. Offer 10% discount voucher for delays > 24 hours.\n"
-        "3. Escalate to logistics team for delays > 48 hours.\n"
-        "4. SLA breach at 72 hours — customer refund must be processed.\n"
-        "Template: Use 'apology_delay_template_v2' from email library."
+        "3. Escalate to logistics team for delays > 48 hours."
     ),
     "sla_breach": (
         "POLICY: SLA Breach Protocol\n"
         "1. Immediately notify account manager and logistics head.\n"
         "2. Auto-generate refund request for customer.\n"
-        "3. Send executive summary to C-suite within 30 minutes.\n"
-        "4. Root cause analysis due within 24 hours.\n"
-        "5. All SLA breaches are logged in the compliance register."
+        "3. Root cause analysis due within 24 hours."
     ),
 }
 
 
 class RAGEngine:
     """
-    Retrieves business-context documents relevant to an anomaly.
-    Uses Pinecone for production vector search, falls back to
-    local dictionary for development/demo mode.
+    Retrieves diagnostic runbooks and guidance relevant to an anomaly type.
+    Uses local knowledge base by default (offline, zero bloat, privacy-first).
+    Pinecone is optional and only queried when a real embedding function is provided.
     """
 
-    def __init__(self, index_name: str = None, embed_model: str = "local"):
+    def __init__(self, index_name: Optional[str] = None, embed_fn=None):
         self.index_name = index_name or os.getenv("PINECONE_INDEX_NAME", "sentinel-ai-index")
-        self.embed_model = embed_model
+        self._embed_fn = embed_fn
         self._pinecone_available = False
         self._index = None
         self._try_connect_pinecone()
 
-    def _try_connect_pinecone(self):
-        """
-        Attempt to connect to Pinecone.
-        Gracefully degrades to local KB if keys are missing.
-        """
-        api_key = os.getenv("PINECONE_API_KEY", "")
+    def _try_connect_pinecone(self) -> None:
+        api_key = os.getenv("PINECONE_API_KEY", "").strip()
         if not api_key or api_key == "your_pinecone_api_key_here":
-            print("[RAGEngine] No Pinecone key found — using local knowledge base.")
             return
 
         try:
@@ -84,49 +141,42 @@ class RAGEngine:
 
     def embed_query(self, query: str) -> list[float]:
         """
-        Convert a text query into a vector embedding.
-        TODO: Replace with sentence-transformers or OpenAI embeddings.
-        Returns a dummy vector for demo mode.
+        Convert a query to an embedding vector using the configured embedding function.
+        Raises NotImplementedError instead of silently returning fake vectors.
         """
-        # In production:
-        # from sentence_transformers import SentenceTransformer
-        # model = SentenceTransformer("all-MiniLM-L6-v2")
-        # return model.encode(query).tolist()
-        return [0.1] * 384   # 384-dim dummy vector
+        if self._embed_fn is None:
+            raise NotImplementedError(
+                "No embedding provider configured. Supply embed_fn to RAGEngine or use local KB."
+            )
+        return list(self._embed_fn(query))
 
     def search(self, query_vector: list[float], top_k: int = 3) -> list[dict]:
-        """
-        Search Pinecone index for most relevant documents.
-        """
+        """Search Pinecone index for relevant runbooks."""
         if not self._pinecone_available:
             return []
         try:
-            results = self._index.query(vector=query_vector, top_k=top_k,
-                                        include_metadata=True)
+            results = self._index.query(vector=query_vector, top_k=top_k, include_metadata=True)
             return results.get("matches", [])
         except Exception as e:
             print(f"[RAGEngine] Search error: {e}")
             return []
 
     def get_context(self, anomaly_type: str) -> str:
-        """
-        Main method: given an anomaly type string,
-        return the most relevant context string for the LLM.
-        """
-        if self._pinecone_available:
-            vector = self.embed_query(anomaly_type)
-            matches = self.search(vector)
-            if matches:
-                # Concatenate top-k document texts
-                return "\n\n".join(
-                    m.get("metadata", {}).get("text", "") for m in matches
-                )
+        """Return the most relevant diagnostic runbook for the given anomaly type."""
+        if self._pinecone_available and self._embed_fn is not None:
+            try:
+                vector = self.embed_query(anomaly_type)
+                matches = self.search(vector)
+                if matches:
+                    return "\n\n".join(m.get("metadata", {}).get("text", "") for m in matches)
+            except Exception as e:
+                print(f"[RAGEngine] Vector lookup skipped: {e}")
 
-        # Fallback: local knowledge base lookup
         context = LOCAL_KNOWLEDGE_BASE.get(anomaly_type)
         if context:
-            print(f"[RAGEngine] Retrieved local context for: {anomaly_type}")
             return context
 
-        return (f"No specific runbook found for '{anomaly_type}'. "
-                "Apply general incident response protocol.")
+        return (
+            f"No specific runbook found for '{anomaly_type}'. "
+            "Apply general diagnostic triage: inspect recent changes and ask user permission before modifying the system."
+        )

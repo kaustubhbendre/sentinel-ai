@@ -89,21 +89,30 @@ class ITMonitorAgent(BaseAgent):
 
         return None
 
-    def monitor(self) -> Optional[Anomaly]:
-        """
-        Main monitoring loop step.
-        Fetches metrics for all servers and returns the first anomaly found.
-        """
+    def monitor_all(self) -> list[Anomaly]:
+        """Scan all servers and return every detected anomaly."""
         self.status = AgentStatus.MONITORING
         metrics = self._fetch_metrics()
+        found: list[Anomaly] = []
 
         for server_data in metrics:
             anomaly = self.detect_anomaly(server_data)
             if anomaly:
-                self.status = AgentStatus.ANOMALY_DETECTED
+                found.append(anomaly)
+
+        if found:
+            self.status = AgentStatus.ANOMALY_DETECTED
+            for anomaly in found:
                 self.report(anomaly)
-                return anomaly
+            return found
 
         self.status = AgentStatus.IDLE
         print(f"[{self.agent_id}] All systems nominal.")
-        return None
+        return []
+
+    def monitor(self) -> Optional[Anomaly]:
+        """Return the most severe anomaly found across monitored servers."""
+        found = self.monitor_all()
+        if not found:
+            return None
+        return max(found, key=lambda a: a.severity.rank)

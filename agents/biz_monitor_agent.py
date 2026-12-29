@@ -108,26 +108,33 @@ class BizMonitorAgent(BaseAgent):
                 return anomaly
         return None
 
-    def monitor(self) -> Optional[Anomaly]:
-        """
-        Main monitoring loop step.
-        Returns the most severe order anomaly found.
-        """
+    def monitor_all(self) -> list[Anomaly]:
+        """Return all order anomalies detected during this cycle."""
         self.status = AgentStatus.MONITORING
         orders = self._fetch_orders()
-        worst: Optional[Anomaly] = None
+        found: list[Anomaly] = []
 
         for order in orders:
             anomaly = self.detect_anomaly(order)
             if anomaly:
-                if worst is None or anomaly.severity.value > worst.severity.value:
-                    worst = anomaly
+                found.append(anomaly)
 
-        if worst:
+        if found:
             self.status = AgentStatus.ANOMALY_DETECTED
-            self.report(worst)
-            return worst
+            for anomaly in found:
+                self.report(anomaly)
+            return found
 
         self.status = AgentStatus.IDLE
         print(f"[{self.agent_id}] All orders within SLA.")
-        return None
+        return []
+
+    def monitor(self) -> Optional[Anomaly]:
+        """
+        Main monitoring loop step.
+        Returns the most severe order anomaly found using numeric severity rank.
+        """
+        found = self.monitor_all()
+        if not found:
+            return None
+        return max(found, key=lambda a: a.severity.rank)

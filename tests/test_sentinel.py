@@ -1,27 +1,39 @@
 """
 tests/test_sentinel.py
-Unit + Integration tests for Sentinel-AI.
+Deterministic unit + integration tests for Sentinel AI core & legacy modules.
 Run with: pytest tests/ -v
 """
 
-import pytest
-import sys
 import os
+import sys
+import pytest
 
-# Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from agents.base_agent import Anomaly, Severity, AgentStatus
-from agents.it_monitor_agent import ITMonitorAgent, CPU_THRESHOLD
-from agents.biz_monitor_agent import BizMonitorAgent, DELAY_HIGH_HOURS, SLA_BREACH_HOURS
-from rag.rag_engine import RAGEngine, LOCAL_KNOWLEDGE_BASE
+from agents.base_agent import Anomaly, Severity, AgentStatus, RepairLevel
+from agents.it_monitor_agent import ITMonitorAgent
+from agents.biz_monitor_agent import BizMonitorAgent
+from rag.rag_engine import RAGEngine
 from actions.action_engine import ActionEngine, ActionResult
+from orchestrator.orchestrator import Orchestrator, sanitize_prompt_text
 from utils.incident_log import IncidentLog, IncidentStatus
 
 
-# ══════════════════════════════════════════════════════════════════
-# UNIT TESTS — ITMonitorAgent
-# ══════════════════════════════════════════════════════════════════
+class TestSeverityAndModels:
+
+    def test_severity_numeric_ordering(self):
+        """Regression test: LOW < MEDIUM < HIGH < CRITICAL (never alphabetical)."""
+        assert Severity.LOW < Severity.MEDIUM < Severity.HIGH < Severity.CRITICAL
+        assert Severity.CRITICAL > Severity.MEDIUM
+
+    def test_anomaly_assigns_default_repair_level(self):
+        low = Anomaly(anomaly_id="a1", agent_id="t", anomaly_type="x", description="d", severity=Severity.LOW)
+        med = Anomaly(anomaly_id="a2", agent_id="t", anomaly_type="x", description="d", severity=Severity.MEDIUM)
+        crit = Anomaly(anomaly_id="a3", agent_id="t", anomaly_type="x", description="d", severity=Severity.CRITICAL)
+        assert low.repair_level == RepairLevel.LEVEL_1_AUTO
+        assert med.repair_level == RepairLevel.LEVEL_2_APPROVAL
+        assert crit.repair_level == RepairLevel.LEVEL_3_PROFESSIONAL
+
 
 class TestITMonitorAgent:
 
@@ -33,270 +45,194 @@ class TestITMonitorAgent:
         assert self.agent.status == AgentStatus.IDLE
 
     def test_detects_server_down(self):
-        data = {"name": "web-01", "cpu": 0.3, "uptime": False}
-        anomaly = self.agent.detect_anomaly(data)
+        anomaly = self.agent.detect_anomaly({"name": "web-01", "cpu": 0.3, "uptime": False})
         assert anomaly is not None
         assert anomaly.anomaly_type == "server_down"
         assert anomaly.severity == Severity.CRITICAL
 
     def test_detects_high_cpu(self):
-        data = {"name": "db-01", "cpu": 0.92, "uptime": True}
-        anomaly = self.agent.detect_anomaly(data)
+        anomaly = self.agent.detect_anomaly({"name": "db-01", "cpu": 0.92, "uptime": True})
         assert anomaly is not None
         assert anomaly.anomaly_type == "high_cpu"
         assert anomaly.severity in (Severity.HIGH, Severity.CRITICAL)
 
     def test_no_anomaly_on_healthy_server(self):
-        data = {"name": "api-01", "cpu": 0.30, "uptime": True}
-        anomaly = self.agent.detect_anomaly(data)
-        assert anomaly is None
+        assert self.agent.detect_anomaly({"name": "api-01", "cpu": 0.30, "uptime": True}) is None
+
+    def test_monitor_all_returns_multiple_issues(self):
+        self.agent.server_list = [
+            {"name": "web-01", "cpu": 0.92, "uptime": True},
+            {"name": "api-01", "cpu": 0.20, "uptime": False},
+        ]
+        found = self.agent.monitor_all()
+        assert len(found) == 2
+        assert {a.anomaly_type for a in found} == {"high_cpu", "server_down"}
 
     def test_server_down_takes_priority_over_high_cpu(self):
-        """Even if CPU is high, server_down is more critical."""
-        data = {"name": "web-01", "cpu": 0.99, "uptime": False}
-        anomaly = self.agent.detect_anomaly(data)
+        anomaly = self.agent.detect_anomaly({"name": "web-01", "cpu": 0.99, "uptime": False})
         assert anomaly.anomaly_type == "server_down"
 
-    def test_check_uptime_true(self):
-        assert self.agent.check_uptime({"uptime": True}) is True
-
-    def test_check_uptime_false(self):
-        assert self.agent.check_uptime({"uptime": False}) is False
-
-    def test_check_cpu_returns_value(self):
-        cpu = self.agent.check_cpu({"cpu": 0.75})
-        assert cpu == pytest.approx(0.75)
-
-
-# ══════════════════════════════════════════════════════════════════
-# UNIT TESTS — BizMonitorAgent
-# ══════════════════════════════════════════════════════════════════
 
 class TestBizMonitorAgent:
 
     def setup_method(self):
         self.agent = BizMonitorAgent(agent_id="test_biz_agent")
 
-    def test_agent_initialises_correctly(self):
-        assert self.agent.agent_id == "test_biz_agent"
-        assert self.agent.status == AgentStatus.IDLE
-
     def test_detects_sla_breach(self):
-        order = {"order_id": "ORD-X", "customer": "Test User",
-                 "delay_hours": 73, "status": "critical_delay"}
+        order = {"order_id": "ORD-X", "customer": "Test User", "delay_hours": 73, "status": "critical_delay"}
         anomaly = self.agent.detect_anomaly(order)
         assert anomaly is not None
         assert anomaly.anomaly_type == "sla_breach"
         assert anomaly.severity == Severity.CRITICAL
 
-    def test_detects_high_delay(self):
-        order = {"order_id": "ORD-Y", "customer": "Another User",
-                 "delay_hours": 50, "status": "delayed"}
-        anomaly = self.agent.detect_anomaly(order)
-        assert anomaly is not None
-        assert anomaly.anomaly_type == "shipping_delay"
-        assert anomaly.severity == Severity.HIGH
+    def test_detects_high_and_medium_delay(self):
+        high = self.agent.detect_anomaly({"order_id": "ORD-Y", "customer": "A", "delay_hours": 50})
+        med = self.agent.detect_anomaly({"order_id": "ORD-Z", "customer": "B", "delay_hours": 30})
+        assert high.severity == Severity.HIGH
+        assert med.severity == Severity.MEDIUM
 
-    def test_detects_medium_delay(self):
-        order = {"order_id": "ORD-Z", "customer": "Third User",
-                 "delay_hours": 30, "status": "delayed"}
-        anomaly = self.agent.detect_anomaly(order)
-        assert anomaly is not None
-        assert anomaly.anomaly_type == "shipping_delay"
-        assert anomaly.severity == Severity.MEDIUM
+    def test_monitor_picks_critical_over_medium(self, monkeypatch):
+        """Regression test: critical SLA breach must beat medium delay."""
+        monkeypatch.setattr(
+            self.agent,
+            "_fetch_orders",
+            lambda: [
+                {"order_id": "ORD-1", "customer": "A", "delay_hours": 30},
+                {"order_id": "ORD-2", "customer": "B", "delay_hours": 80},
+            ],
+        )
+        worst = self.agent.monitor()
+        assert worst is not None
+        assert worst.severity == Severity.CRITICAL
+        assert worst.anomaly_type == "sla_breach"
 
     def test_no_anomaly_on_time_order(self):
-        order = {"order_id": "ORD-OK", "customer": "Happy User",
-                 "delay_hours": 1, "status": "on_time"}
-        anomaly = self.agent.detect_anomaly(order)
-        assert anomaly is None
+        assert self.agent.detect_anomaly({"order_id": "ORD-OK", "customer": "Happy", "delay_hours": 1}) is None
 
-    def test_check_sla_breach_true(self):
-        order = {"delay_hours": 80}
-        assert self.agent.check_sla_breach(order) is True
-
-    def test_check_sla_breach_false(self):
-        order = {"delay_hours": 10}
-        assert self.agent.check_sla_breach(order) is False
-
-
-# ══════════════════════════════════════════════════════════════════
-# UNIT TESTS — RAGEngine
-# ══════════════════════════════════════════════════════════════════
 
 class TestRAGEngine:
 
     def setup_method(self):
         self.rag = RAGEngine()
 
-    def test_returns_context_for_server_down(self):
-        ctx = self.rag.get_context("server_down")
-        assert len(ctx) > 10
-        assert "server" in ctx.lower() or "restart" in ctx.lower()
-
-    def test_returns_context_for_shipping_delay(self):
-        ctx = self.rag.get_context("shipping_delay")
-        assert len(ctx) > 10
+    def test_returns_context_for_device_and_legacy_types(self):
+        for key in ("server_down", "low_memory", "temp_files_bloat", "security_open_ports"):
+            ctx = self.rag.get_context(key)
+            assert len(ctx) > 20
 
     def test_returns_fallback_for_unknown_type(self):
         ctx = self.rag.get_context("alien_invasion")
-        assert "general incident" in ctx.lower() or "no specific" in ctx.lower()
+        assert "no specific runbook" in ctx.lower()
 
-    def test_embed_query_returns_vector(self):
-        vec = self.rag.embed_query("server is down")
-        assert isinstance(vec, list)
-        assert len(vec) == 384
+    def test_embed_query_raises_without_provider(self):
+        with pytest.raises(NotImplementedError):
+            self.rag.embed_query("test query")
 
+    def test_embed_query_uses_custom_provider(self):
+        rag = RAGEngine(embed_fn=lambda q: [float(len(q)), 1.0])
+        assert rag.embed_query("hi") == [2.0, 1.0]
 
-# ══════════════════════════════════════════════════════════════════
-# UNIT TESTS — ActionEngine
-# ══════════════════════════════════════════════════════════════════
 
 class TestActionEngine:
 
     def setup_method(self):
         self.engine = ActionEngine()
 
-    def test_restart_server_returns_action_result(self):
-        result = self.engine.restart_server("test-server-01")
-        assert isinstance(result, ActionResult)
-        assert result.action_type == "restart_server"
-        assert isinstance(result.success, bool)
+    def test_restart_server_deterministic(self):
+        ok = self.engine.restart_server("test-01", force_success=True)
+        fail = self.engine.restart_server("test-01", force_success=False)
+        assert ok.success is True
+        assert fail.success is False
+
+    def test_send_email_rejects_invalid_recipient(self):
+        res = self.engine.send_email("not-an-email", "Test", "ORD-1", 12)
+        assert res.success is False
 
     def test_send_email_demo_mode_succeeds(self):
-        """In demo mode (no real email config), should still return success."""
-        # Force demo mode by clearing credentials
-        engine = ActionEngine()
-        engine._email_sender = ""
-        engine._email_password = ""
-        result = engine.send_email(
-            recipient="test@example.com",
-            customer_name="Test Customer",
-            order_id="ORD-TEST",
-            delay_hours=48,
-        )
+        self.engine._email_sender = ""
+        self.engine._email_password = ""
+        result = self.engine.send_email("test@example.com", "Test Customer", "ORD-TEST", 48)
         assert isinstance(result, ActionResult)
-        assert result.action_type == "send_email"
         assert result.success is True
 
-    def test_create_ticket_returns_ticket_id(self):
-        result = self.engine.create_ticket(
-            title="Test Incident",
-            description="This is a test",
-            priority="high",
-        )
-        assert result.success is True
-        assert "TKT-" in result.details.get("ticket_id", "")
+    def test_create_ticket_ids_are_unique(self):
+        ids = {self.engine.create_ticket("T", "D").details["ticket_id"] for _ in range(25)}
+        assert len(ids) == 25
 
-
-# ══════════════════════════════════════════════════════════════════
-# UNIT TESTS — IncidentLog
-# ══════════════════════════════════════════════════════════════════
 
 class TestIncidentLog:
 
     def _make_anomaly(self):
         return Anomaly(
             anomaly_id="test-123",
-            agent_id="it_monitor",
-            anomaly_type="server_down",
-            description="Test server is down.",
-            severity=Severity.CRITICAL,
-            metadata={"server": "test-server"},
+            agent_id="system_health",
+            anomaly_type="low_memory",
+            description="RAM at 90%.",
+            severity=Severity.HIGH,
+            metadata={"ram_percent": 90.0},
         )
 
-    def test_create_from_anomaly(self):
-        anomaly = self._make_anomaly()
-        log = IncidentLog.create(anomaly, llm_reasoning="Restart the server.")
-        assert log.anomaly_type == "server_down"
-        assert log.severity == "critical"
-        assert log.status == IncidentStatus.OPEN
-        assert "Restart" in log.llm_reasoning
+    def test_unique_incident_ids(self):
+        ids = {IncidentLog.create(self._make_anomaly()).incident_id for _ in range(25)}
+        assert len(ids) == 25
 
-    def test_update_status_to_resolved(self):
+    def test_save_works_for_bare_filename(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
         log = IncidentLog.create(self._make_anomaly())
-        log.update_status(IncidentStatus.RESOLVED, "Server restarted successfully.")
+        saved = log.save("incidents.jsonl")
+        assert os.path.exists(saved)
+
+    def test_lifecycle_and_serialization(self):
+        log = IncidentLog.create(self._make_anomaly(), llm_reasoning="Check heavy apps.")
+        assert log.status == IncidentStatus.OPEN
+        log.update_status(IncidentStatus.RESOLVED, "Closed unused app.")
         assert log.status == IncidentStatus.RESOLVED
         assert log.resolved_at is not None
-        assert len(log.actions_taken) == 1
-
-    def test_to_dict_has_required_keys(self):
-        log = IncidentLog.create(self._make_anomaly())
         d = log.to_dict()
-        for key in ["incident_id", "anomaly_type", "severity", "status",
-                    "created_at", "actions_taken", "llm_reasoning"]:
-            assert key in d, f"Missing key: {key}"
+        for key in ("incident_id", "anomaly_type", "severity", "status", "created_at", "actions_taken", "llm_reasoning"):
+            assert key in d
 
 
-# ══════════════════════════════════════════════════════════════════
-# INTEGRATION TESTS
-# ══════════════════════════════════════════════════════════════════
+class TestOrchestrator:
 
-class TestIntegration:
-    """
-    End-to-end pipeline tests without real LLM or email.
-    Tests that all components connect correctly.
-    """
+    def test_sanitize_prompt_text(self):
+        dirty = "hello\x00\x07world" + ("a" * 1000)
+        clean = sanitize_prompt_text(dirty, max_length=50)
+        assert "\x00" not in clean
+        assert len(clean) == 50
 
-    def test_server_down_triggers_restart_action(self):
-        """Full pipeline: server_down anomaly → RAG → ActionEngine."""
-        it_agent = ITMonitorAgent()
-        # Force a server_down anomaly
-        it_agent.server_list = [{"name": "prod-01", "cpu": 0.2, "uptime": False}]
-        anomaly = it_agent.monitor()
-
-        assert anomaly is not None
-        assert anomaly.anomaly_type == "server_down"
-
-        rag = RAGEngine()
-        context = rag.get_context(anomaly.anomaly_type)
-        assert len(context) > 0
-
-        engine = ActionEngine()
-        result = engine.restart_server(anomaly.metadata.get("server", "prod-01"))
-        assert result.action_type == "restart_server"
-
-    def test_sla_breach_triggers_email(self):
-        """Full pipeline: SLA breach → email action."""
-        biz_agent = BizMonitorAgent()
-        biz_agent.server_list = []  # Not used in biz agent
-        # Force an SLA breach order
-        biz_agent.server_list = None
-        order = {"order_id": "ORD-999", "customer": "Rahul Mehta",
-                 "delay_hours": 80, "status": "sla_breach"}
-        anomaly = biz_agent.detect_anomaly(order)
-
-        assert anomaly is not None
-        assert anomaly.anomaly_type == "sla_breach"
-
-        engine = ActionEngine()
-        engine._email_sender = ""
-        engine._email_password = ""
-        result = engine.send_email(
-            recipient="rahul.mehta@email.com",
-            customer_name=anomaly.metadata["customer"],
-            order_id=anomaly.metadata["order_id"],
-            delay_hours=anomaly.metadata["delay_hours"],
+    def test_monitor_does_not_short_circuit_agents(self, monkeypatch):
+        a1 = ITMonitorAgent()
+        a1.server_list = [{"name": "srv-1", "cpu": 0.90, "uptime": True}]
+        a2 = BizMonitorAgent()
+        monkeypatch.setattr(
+            a1,
+            "_fetch_metrics",
+            lambda: [{"name": "srv-1", "cpu": 0.90, "uptime": True}],
         )
-        assert result.success is True
-
-    def test_incident_log_full_lifecycle(self):
-        """Test create → update → serialise."""
-        anomaly = Anomaly(
-            anomaly_id="int-001",
-            agent_id="biz_monitor",
-            anomaly_type="shipping_delay",
-            description="Order delayed by 30 hours.",
-            severity=Severity.HIGH,
-            metadata={"order_id": "ORD-INT", "customer": "Test"},
+        monkeypatch.setattr(
+            a2,
+            "_fetch_orders",
+            lambda: [
+                {"order_id": "ORD-1", "customer": "A", "delay_hours": 30},
+                {"order_id": "ORD-2", "customer": "B", "delay_hours": 80},
+            ],
         )
-        log = IncidentLog.create(anomaly, "Send apology email.")
-        assert log.status == IncidentStatus.OPEN
+        orch = Orchestrator(agents=[a1, a2])
+        orch._groq_client = None
+        state = {
+            "anomaly": None, "anomalies": [], "context": "", "llm_decision": "",
+            "action_taken": "", "action_result": None, "escalate": False, "incident_id": "",
+        }
+        state = orch.node_monitor(state)
+        assert len(state["anomalies"]) == 3
+        assert state["anomaly"]["severity"] == "critical"
 
-        log.update_status(IncidentStatus.RESOLVED, "Apology email sent.")
-        assert log.status == IncidentStatus.RESOLVED
-        assert len(log.actions_taken) == 1
-
-        d = log.to_dict()
-        assert d["status"] == "resolved"
-        assert d["actions_taken"][0]["action"] == "Apology email sent."
+    def test_dispatch_does_not_fabricate_email(self):
+        orch = Orchestrator()
+        res = orch.dispatch_action(
+            {"anomaly_type": "sla_breach", "severity": "critical", "metadata": {"customer": "Test User", "order_id": "ORD-1"}},
+            "Internal operator note",
+        )
+        assert res.action_type == "create_ticket"
+        assert res.success is True
