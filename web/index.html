@@ -2,20 +2,27 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1726">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sentinel AI">
   <title>Sentinel AI — Device Health, Security &amp; Repair</title>
+  <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
 
   <!-- Auth / First-Time Setup Screen -->
   <div id="auth-screen" class="auth-backdrop">
-    <div class="auth-card">
+    <div class="auth-card animate-rise">
       <div class="brand-lockup">
         <img class="brand-logo" src="/static/logo.png" alt="Sentinel AI logo">
         <div>
-          <h1>Sentinel AI</h1>
+          <h1>Sentinel AI <span class="ver-tag">v2.1</span></h1>
           <p class="muted">Device Diagnostic, Security &amp; Repair</p>
         </div>
       </div>
@@ -62,11 +69,14 @@
         <img class="brand-logo" src="/static/logo.png" alt="Sentinel AI logo">
         <div>
           <div class="brand-name">Sentinel AI</div>
-          <div id="ai-mode-pill" class="pill pill-subtle">Offline KB</div>
+          <div class="status-line">
+            <span class="live-dot"></span>
+            <span id="ai-mode-pill" class="muted tiny">Offline KB</span>
+          </div>
         </div>
       </div>
 
-      <nav class="nav">
+      <nav class="nav" aria-label="Primary Navigation">
         <button type="button" class="nav-item active" data-view="overview">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
           Overview
@@ -88,9 +98,17 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
           Knowledge Base
         </button>
+        <button type="button" class="nav-item" data-view="mobile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          Mobile App
+        </button>
       </nav>
 
       <div class="sidebar-footer">
+        <button type="button" id="install-pwa-btn" class="btn btn-emerald btn-sm btn-full hidden">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+          Install App
+        </button>
         <div class="user-card">
           <div class="user-avatar" id="user-avatar">U</div>
           <div class="user-meta">
@@ -109,7 +127,10 @@
           <p id="page-subtitle" class="muted small">Check system health, security status, and safe repairs in one click.</p>
         </div>
         <div class="topbar-actions">
-          <button type="button" id="scan-btn" class="btn btn-primary">
+          <button type="button" id="copy-summary-btn" class="btn btn-ghost btn-sm" disabled>
+            Copy Summary
+          </button>
+          <button type="button" id="scan-btn" class="btn btn-primary btn-glow">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
             Scan Device
           </button>
@@ -119,9 +140,12 @@
       <!-- Real-Time Scan Progress Banner -->
       <section id="scan-progress" class="card progress-card hidden">
         <div class="progress-head">
-          <div>
-            <strong id="scan-step-label">Preparing diagnostic scan...</strong>
-            <p class="muted tiny">Read-only mode — no personal files are scanned and nothing is modified.</p>
+          <div class="progress-head-left">
+            <span class="radar-spinner" aria-hidden="true"></span>
+            <div>
+              <strong id="scan-step-label">Preparing diagnostic scan...</strong>
+              <p class="muted tiny">Read-only mode — no personal files are scanned and nothing is modified.</p>
+            </div>
           </div>
           <span id="scan-pct-label" class="mono accent">0%</span>
         </div>
@@ -132,6 +156,42 @@
 
       <!-- OVERVIEW VIEW -->
       <section id="view-overview" class="view active">
+        <!-- Live Telemetry Strip -->
+        <div class="grid-4">
+          <div class="card metric-card">
+            <div class="metric-top">
+              <span class="muted tiny">LIVE CPU</span>
+              <span class="live-chip">LIVE</span>
+            </div>
+            <div class="metric-val" id="live-cpu">--%</div>
+            <div class="mini-track"><div class="mini-fill fill-cyan" id="live-cpu-bar"></div></div>
+          </div>
+          <div class="card metric-card">
+            <div class="metric-top">
+              <span class="muted tiny">MEMORY (RAM)</span>
+              <span id="live-ram-free" class="muted tiny">--</span>
+            </div>
+            <div class="metric-val" id="live-ram">--%</div>
+            <div class="mini-track"><div class="mini-fill fill-purple" id="live-ram-bar"></div></div>
+          </div>
+          <div class="card metric-card">
+            <div class="metric-top">
+              <span class="muted tiny">STORAGE USED</span>
+              <span id="live-disk-free" class="muted tiny">--</span>
+            </div>
+            <div class="metric-val" id="live-disk">--%</div>
+            <div class="mini-track"><div class="mini-fill fill-amber" id="live-disk-bar"></div></div>
+          </div>
+          <div class="card metric-card">
+            <div class="metric-top">
+              <span class="muted tiny">BATTERY</span>
+              <span id="live-batt-state" class="muted tiny">--</span>
+            </div>
+            <div class="metric-val" id="live-batt">--</div>
+            <div class="mini-track"><div class="mini-fill fill-emerald" id="live-batt-bar"></div></div>
+          </div>
+        </div>
+
         <div class="grid-3">
           <div class="card gauge-card">
             <div class="gauge-wrap">
@@ -217,6 +277,20 @@
             <p class="muted small">No risky auto-edits. Explains likely causes and recommends professional service.</p>
           </div>
         </div>
+
+        <!-- Health Score Trend Chart -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Health Score Trend</h3>
+              <p class="muted tiny">Track how your device health evolves across encrypted scans.</p>
+            </div>
+            <span id="trend-badge" class="pill pill-subtle">Needs 2+ scans</span>
+          </div>
+          <div id="trend-chart-wrap" class="trend-wrap">
+            <p class="muted small center">Run a couple of scans to visualize your health score history.</p>
+          </div>
+        </div>
       </section>
 
       <!-- DETECTED ISSUES VIEW -->
@@ -228,7 +302,7 @@
             <button type="button" class="seg-btn" data-filter="level_2_approval">Level 2 · Approval</button>
             <button type="button" class="seg-btn" data-filter="level_3_professional">Level 3 · Critical</button>
           </div>
-          <button type="button" id="issues-autofix-btn" class="btn btn-emerald btn-sm" disabled>Preview / Auto-Fix L1</button>
+          <button type="button" id="issues-autofix-btn" class="btn btn-emerald btn-sm" disabled>Auto-Fix L1</button>
         </div>
         <div id="issues-container" class="stack">
           <div class="card empty-state">
@@ -359,12 +433,67 @@
           </form>
         </div>
       </section>
+
+      <!-- MOBILE APP (PWA) VIEW -->
+      <section id="view-mobile" class="view">
+        <div class="grid-2">
+          <div class="card">
+            <span class="pill pill-cyan">Installable App · Android / iOS / Desktop</span>
+            <h3 style="margin:10px 0 6px;">Use Sentinel AI on Your Phone</h3>
+            <p class="muted small">Sentinel AI is packaged as an installable Progressive Web App (PWA) so mobile users can add it straight to their home screen — no app store wait required.</p>
+            <ul class="check-list">
+              <li><span class="dot dot-ok"></span><span><strong>Android (Chrome):</strong> Tap menu (⋮) → <em>Add to Home screen / Install app</em>.</span></li>
+              <li><span class="dot dot-ok"></span><span><strong>iPhone / iPad (Safari):</strong> Tap Share (↑) → <em>Add to Home Screen</em>.</span></li>
+              <li><span class="dot dot-ok"></span><span><strong>Windows / Mac (Edge/Chrome):</strong> Click the install icon in the address bar or button below.</span></li>
+            </ul>
+            <button type="button" id="mobile-install-btn" class="btn btn-primary mt-16 hidden">Install Sentinel AI App</button>
+            <p id="mobile-install-status" class="muted tiny mt-16">Offline app shell &amp; service worker ready.</p>
+          </div>
+
+          <div class="card">
+            <span class="pill pill-purple">Live Mobile Quick-Check</span>
+            <h3 style="margin:10px 0 6px;">Run Permitted Phone Diagnostics</h3>
+            <p class="muted small">Submit your phone or tablet health stats into the Sentinel AI engine to get instant Level 1 / 2 / 3 guidance saved to encrypted history.</p>
+            <form id="mobile-scan-form" class="learn-grid">
+              <select id="mob-os">
+                <option value="Android">Android</option>
+                <option value="iOS">iOS / iPadOS</option>
+              </select>
+              <input id="mob-ver" placeholder="OS Version (e.g. 15)" value="15" required>
+              <input id="mob-ram" type="number" min="0" max="100" placeholder="RAM Used %" value="68" required>
+              <input id="mob-disk-total" type="number" min="1" placeholder="Total Storage GB" value="128" required>
+              <input id="mob-disk-free" type="number" min="0" placeholder="Free Storage GB" value="18" required>
+              <input id="mob-batt" type="number" min="0" max="100" placeholder="Battery %" value="24" required>
+              <button type="submit" class="btn btn-emerald btn-sm">Analyze Phone Health</button>
+            </form>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <!-- Mobile Bottom Navigation Bar (phones/small tablets) -->
+    <nav class="mobile-nav" aria-label="Mobile Navigation">
+      <button type="button" class="mob-nav-btn active" data-view="overview">
+        <span>🏠</span><small>Home</small>
+      </button>
+      <button type="button" class="mob-nav-btn" data-view="issues">
+        <span>⚠️</span><small>Issues</small>
+      </button>
+      <button type="button" class="mob-nav-btn" data-view="reports">
+        <span>📄</span><small>Reports</small>
+      </button>
+      <button type="button" class="mob-nav-btn" data-view="security">
+        <span>🛡️</span><small>Security</small>
+      </button>
+      <button type="button" class="mob-nav-btn" data-view="mobile">
+        <span>📱</span><small>App</small>
+      </button>
+    </nav>
   </div>
 
   <!-- Approval Confirmation Modal -->
   <div id="approval-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
+    <div class="modal-card animate-rise">
       <span class="pill pill-amber">Permission Required · Level 2</span>
       <h3 id="modal-title">Approve Recommended Action?</h3>
       <p id="modal-desc" class="muted"></p>

@@ -68,3 +68,23 @@ class TestMobileCompanionAPI:
         # Confirm encrypted history includes the mobile report.
         scans = client.get("/api/scans", headers=headers).json()["scans"]
         assert any(s["scan_id"] == data["scan_id"] for s in scans)
+
+    def test_pwa_and_live_metrics_endpoints(self, tmp_path):
+        app = create_app(data_dir=tmp_path)
+        client = TestClient(app)
+
+        mf = client.get("/manifest.json")
+        assert mf.status_code == 200
+        assert mf.json()["display"] == "standalone"
+
+        sw = client.get("/sw.js")
+        assert sw.status_code == 200
+        assert "CACHE_NAME" in sw.text
+
+        assert client.get("/api/metrics/live").status_code == 401
+        reg = client.post("/api/auth/register", json={"username": "metrics_user", "password": "SafePassword123"})
+        headers = {"Authorization": f"Bearer {reg.json()['token']}"}
+        live = client.get("/api/metrics/live", headers=headers)
+        assert live.status_code == 200
+        body = live.json()
+        assert "cpu_percent" in body and "ram_percent" in body and "disk_percent" in body

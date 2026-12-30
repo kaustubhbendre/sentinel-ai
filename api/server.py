@@ -124,7 +124,7 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
 
     app = FastAPI(
         title="Sentinel AI API",
-        version="2.0.0",
+        version="2.1.0",
         description="Privacy-first AI device diagnostic, security, and 3-level repair platform.",
     )
 
@@ -142,6 +142,8 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
             "style-src 'self' 'unsafe-inline'; "
             "script-src 'self'; "
             "connect-src 'self'; "
+            "worker-src 'self'; "
+            "manifest-src 'self'; "
             "object-src 'none'; "
             "base-uri 'self'; "
             "frame-ancestors 'none';"
@@ -267,6 +269,22 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
     @app.get("/api/device")
     def get_device(user: dict = Depends(_require("scan:read"))):
         return {"device": scanner_engine.profiler.profile().to_dict()}
+
+    @app.get("/api/metrics/live")
+    def get_live_metrics(user: dict = Depends(_require("scan:read"))):
+        """Lightweight read-only live CPU, RAM, disk, and battery snapshot for real-time monitoring."""
+        raw = SystemHealthScanner().collect_metrics()
+        return {
+            "cpu_percent": raw.get("cpu_percent"),
+            "ram_percent": raw.get("ram_percent"),
+            "ram_available_gb": raw.get("ram_available_gb"),
+            "disk_percent": raw.get("disk_percent"),
+            "disk_free_gb": raw.get("disk_free_gb"),
+            "battery_percent": raw.get("battery_percent"),
+            "battery_plugged": raw.get("battery_plugged"),
+            "uptime_hours": raw.get("uptime_hours"),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
     @app.post("/api/scan")
     def run_scan(user: dict = Depends(_require("scan:run"))):
@@ -527,6 +545,20 @@ def create_app(data_dir: Optional[Path] = None) -> FastAPI:
 
     if WEB_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+    @app.get("/manifest.json")
+    def manifest():
+        mf = WEB_DIR / "manifest.json"
+        if mf.is_file():
+            return FileResponse(str(mf), media_type="application/manifest+json")
+        raise HTTPException(status_code=404, detail="Manifest not found.")
+
+    @app.get("/sw.js")
+    def service_worker():
+        sw = WEB_DIR / "sw.js"
+        if sw.is_file():
+            return FileResponse(str(sw), media_type="application/javascript")
+        raise HTTPException(status_code=404, detail="Service worker not found.")
 
     @app.get("/")
     def index():

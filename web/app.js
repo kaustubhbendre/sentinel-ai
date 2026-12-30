@@ -1,4 +1,4 @@
-/* Sentinel AI Dashboard Controller — clean, readable, zero external dependencies */
+/* Sentinel AI v2.1 Dashboard Controller — clean, readable, zero external dependencies */
 
 const state = {
   token: localStorage.getItem("sentinel_token") || "",
@@ -8,6 +8,8 @@ const state = {
   latestReport: null,
   issueFilter: "all",
   pendingApproval: null,
+  metricsTimer: null,
+  deferredPrompt: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -35,6 +37,44 @@ async function api(path, options = {}) {
     throw new Error(data.detail || data.message || `Request failed (${res.status})`);
   }
   return data;
+}
+
+// ── PWA Service Worker & Install Prompt ───────────────────────────────────────
+
+function setupPWA() {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    state.deferredPrompt = e;
+    $("install-pwa-btn").classList.remove("hidden");
+    $("mobile-install-btn").classList.remove("hidden");
+    $("mobile-install-status").textContent = "Ready to install directly onto your device!";
+  });
+
+  window.addEventListener("appinstalled", () => {
+    state.deferredPrompt = null;
+    $("install-pwa-btn").classList.add("hidden");
+    $("mobile-install-btn").classList.add("hidden");
+    $("mobile-install-status").textContent = "Sentinel AI is installed on this device.";
+    toast("Sentinel AI app installed!", "ok");
+  });
+}
+
+async function triggerInstall() {
+  if (!state.deferredPrompt) {
+    toast("Use your browser menu → Install app / Add to Home Screen.", "info");
+    return;
+  }
+  state.deferredPrompt.prompt();
+  const choice = await state.deferredPrompt.userChoice;
+  if (choice.outcome === "accepted") {
+    state.deferredPrompt = null;
+    $("install-pwa-btn").classList.add("hidden");
+    $("mobile-install-btn").classList.add("hidden");
+  }
 }
 
 // ── Auth Flow ─────────────────────────────────────────────────────────────────
@@ -66,12 +106,15 @@ function showApp(user) {
   $("kb-learn-card").classList.toggle("hidden", !canLearn);
 
   loadDeviceInfo();
+  loadLiveMetrics();
+  startLiveMetricsPolling();
   loadReports();
   loadKnowledgeBase("");
   if (canLearn) loadAudit();
 }
 
 function showAuth() {
+  stopLiveMetricsPolling();
   state.user = null;
   state.token = "";
   localStorage.removeItem("sentinel_token");
@@ -80,6 +123,7 @@ function showAuth() {
 }
 
 async function init() {
+  setupPWA();
   try {
     const health = await api("/api/health");
     state.needsSetup = Boolean(health.needs_setup);
@@ -111,15 +155,16 @@ async function init() {
 // ── Navigation ────────────────────────────────────────────────────────────────
 
 const VIEW_META = {
-  overview: ["Device Overview", "Check system health, security status, and safe repairs in one click."],
+  overview: ["Device Overview", "Live system health, security posture, and safe one-click repairs."],
   issues: ["Detected Issues", "Plain-English explanations with Level 1 / 2 / 3 safety controls."],
   reports: ["Health Reports", "Review encrypted scan history and export or print diagnostic reports."],
   security: ["Security & Audit", "Verify role permissions and your tamper-evident SHA-256 audit chain."],
   kb: ["Knowledge Base", "Browse verified troubleshooting guides stored offline in SQLite FTS5."],
+  mobile: ["Mobile App", "Install Sentinel AI on Android/iOS or run a quick phone health check."],
 };
 
 function switchView(name) {
-  document.querySelectorAll(".nav-item").forEach((btn) => {
+  document.querySelectorAll(".nav-item, .mob-nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === name);
   });
   document.querySelectorAll(".view").forEach((view) => {
@@ -134,7 +179,71 @@ function switchView(name) {
   if (name === "kb") loadKnowledgeBase($("kb-search").value.trim());
 }
 
-// ── Rendering Helpers ─────────────────────────────────────────────────────────
+// ── Live Telemetry Polling ────────────────────────────────────────────────────
+
+async function loadLiveMetrics() {
+  if (!state.token) return;
+  try {
+    const m = await api("/api/metrics/live");
+    if (m.cpu_percent !== null) {
+      $("live-cpu").textContent = `${m.cpu_percent.toFixed(0)}%`;
+      $("live-cpu-bar").style.width = `${Math.min(100, m.cpu_percent)}%`;
+    }
+    if (m.ram_percent !== null) {
+      $("live-ram").textContent = `${m.ram_percent.toFixed(0)}%`;
+      $("live-ram-bar").style.width = `${Math.min(100, m.ram_percent)}%`;
+      $("live-ram-free").textContent = m.ram_available_gb !== null ? `${m.ram_available_gb} GB free` : "";
+    }
+    if (m.disk_percent !== null) {
+      $("live-disk").textContent = `${m.disk_percent.toFixed(0)}%`;
+      $("live-disk-bar").style.width = `${Math.min(100, m.disk_percent)}%`;
+      $("live-disk-free").textContent = m.disk_free_gb !== null ? `${m.disk_free_gb} GB free` : "";
+    }
+    if (m.battery_percent !== null) {
+      $("live-batt").textContent = `${m.battery_percent.toFixed(0)}%`;
+      $("live-batt-bar").style.width = `${Math.min(100, m.battery_percent)}%`;
+      $("live-batt-state").textContent = m.battery_plugged ? "Charging" : "On battery";
+    } else {
+      $("live-batt").textContent = "AC";
+      $("live-batt-bar").style.width = "100%";
+      $("live-batt-state").textContent = "Plugged in";
+    }
+  } catch {
+    // Ignore transient polling failures cleanly.
+  }
+}
+
+function startLiveMetricsPolling() {
+  stopLiveMetricsPolling();
+  state.metricsTimer = setInterval(() => {
+    if (!document.hidden && $("view-overview").classList.contains("active")) {
+      loadLiveMetrics();
+    }
+  }, 4000);
+}
+
+function stopLiveMetricsPolling() {
+  if (state.metricsTimer) {
+    clearInterval(state.metricsTimer);
+    state.metricsTimer = null;
+  }
+}
+
+// ── Gauges & Trend Chart ──────────────────────────────────────────────────────
+
+function animateValue(el, target, duration = 600) {
+  const end = Math.max(0, Math.min(100, Math.round(Number(target) || 0)));
+  const start = parseInt(el.textContent, 10) || 0;
+  const startedAt = performance.now();
+
+  function tick(now) {
+    const progress = Math.min(1, (now - startedAt) / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    el.textContent = String(Math.round(start + (end - start) * eased));
+    if (progress < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
 
 function setGauge(circleId, score) {
   const circle = $(circleId);
@@ -145,6 +254,63 @@ function setGauge(circleId, score) {
   else if (clamped >= 60) circle.style.stroke = "var(--amber)";
   else circle.style.stroke = "var(--rose)";
 }
+
+function renderTrendChart(scans) {
+  const wrap = $("trend-chart-wrap");
+  const badge = $("trend-badge");
+  const ordered = [...(scans || [])].reverse().slice(-10);
+
+  if (ordered.length < 2) {
+    badge.className = "pill pill-subtle";
+    badge.textContent = "Needs 2+ scans";
+    wrap.innerHTML = '<p class="muted small center">Run at least 2 scans to visualize your health score trend.</p>';
+    return;
+  }
+
+  const delta = ordered[ordered.length - 1].health_score - ordered[0].health_score;
+  if (delta > 0) {
+    badge.className = "pill pill-emerald";
+    badge.textContent = `+${delta} pts improving`;
+  } else if (delta < 0) {
+    badge.className = "pill pill-rose";
+    badge.textContent = `${delta} pts drop`;
+  } else {
+    badge.className = "pill pill-cyan";
+    badge.textContent = "Stable";
+  }
+
+  const width = 620;
+  const height = 130;
+  const pad = 18;
+  const stepX = (width - pad * 2) / Math.max(1, ordered.length - 1);
+  const pts = ordered.map((s, i) => ({
+    x: pad + i * stepX,
+    y: height - pad - (Math.max(0, Math.min(100, s.health_score)) / 100) * (height - pad * 2),
+    score: s.health_score,
+    label: s.scanned_at.slice(5, 10),
+  }));
+
+  const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const areaPath = `${linePath} L${pts[pts.length - 1].x.toFixed(1)},${height - pad} L${pts[0].x.toFixed(1)},${height - pad} Z`;
+
+  wrap.innerHTML = `
+    <svg viewBox="0 0 ${width} ${height}" class="trend-svg" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.32"/>
+          <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.0"/>
+        </linearGradient>
+      </defs>
+      <path d="${areaPath}" fill="url(#trendGrad)"/>
+      <path d="${linePath}" fill="none" stroke="#22d3ee" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+      ${pts.map((p) => `
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="#0f1726" stroke="#22d3ee" stroke-width="2"/>
+        <text x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" text-anchor="middle" fill="#e6eefc" font-size="10" font-weight="700">${p.score}</text>
+      `).join("")}
+    </svg>`;
+}
+
+// ── Rendering Helpers ─────────────────────────────────────────────────────────
 
 function renderDeviceSpecs(d) {
   if (!d) return;
@@ -165,8 +331,8 @@ function renderReport(report) {
   state.latestReport = report;
   renderDeviceSpecs(report.device);
 
-  $("health-score-val").textContent = report.health_score;
-  $("security-score-val").textContent = report.security_score;
+  animateValue($("health-score-val"), report.health_score);
+  animateValue($("security-score-val"), report.security_score);
   setGauge("health-ring", report.health_score);
   setGauge("security-ring", report.security_score);
 
@@ -214,6 +380,7 @@ function renderReport(report) {
   $("issues-autofix-btn").disabled = !canRepair || l1 === 0;
   $("export-json-btn").disabled = false;
   $("print-report-btn").disabled = false;
+  $("copy-summary-btn").disabled = false;
 
   renderIssues();
 }
@@ -325,6 +492,7 @@ function startLiveScan() {
       stepEl.textContent = "Scan complete!";
       renderReport(msg.report);
       loadReports();
+      loadLiveMetrics();
       toast(`Scan finished — Health ${msg.report.health_score}/100`, "ok");
       setTimeout(() => {
         bar.classList.add("hidden");
@@ -339,11 +507,11 @@ function startLiveScan() {
   };
   stream.onerror = async () => {
     stream.close();
-    // Graceful fallback to standard POST scan if streaming drops.
     try {
       const report = await api("/api/scan", { method: "POST" });
       renderReport(report);
       loadReports();
+      loadLiveMetrics();
       toast(`Scan finished — Health ${report.health_score}/100`, "ok");
     } catch (e) {
       toast(e.message, "err");
@@ -423,6 +591,7 @@ async function confirmLevel2Approval() {
 async function loadReports() {
   try {
     const { scans } = await api("/api/scans");
+    renderTrendChart(scans);
     const tbody = $("reports-tbody");
     if (!scans.length) {
       tbody.innerHTML = '<tr><td colspan="7" class="muted center">No saved reports yet.</td></tr>';
@@ -507,6 +676,24 @@ async function loadKnowledgeBase(query) {
   }
 }
 
+async function copyDiagnosticSummary() {
+  const r = state.latestReport;
+  if (!r) return;
+  const lines = [
+    `Sentinel AI Diagnostic Summary (${r.scan_id})`,
+    `Device: ${r.device.device_type.toUpperCase()} · ${r.device.os_name} ${r.device.os_version} (${r.device.architecture})`,
+    `Health Score: ${r.health_score}/100 | Security Score: ${r.security_score}/100`,
+    `Findings: ${r.total_findings}`,
+    ...(r.findings || []).map((f, i) => `  ${i + 1}. [${f.severity.toUpperCase()} | ${f.repair_level}] ${f.description}`),
+  ];
+  try {
+    await navigator.clipboard.writeText(lines.join("\n"));
+    toast("Diagnostic summary copied to clipboard!", "ok");
+  } catch {
+    toast("Could not copy summary automatically.", "err");
+  }
+}
+
 // ── Event Wiring ──────────────────────────────────────────────────────────────
 
 $("tab-login").addEventListener("click", () => setAuthMode("login"));
@@ -541,10 +728,13 @@ $("logout-btn").addEventListener("click", () => {
   toast("Signed out securely.", "info");
 });
 
-document.querySelectorAll(".nav-item").forEach((btn) => {
+document.querySelectorAll(".nav-item, .mob-nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => switchView(btn.dataset.view));
 });
 
+$("install-pwa-btn").addEventListener("click", triggerInstall);
+$("mobile-install-btn").addEventListener("click", triggerInstall);
+$("copy-summary-btn").addEventListener("click", copyDiagnosticSummary);
 $("scan-btn").addEventListener("click", startLiveScan);
 $("autofix-btn").addEventListener("click", () => runAutoFixAll(false));
 $("issues-autofix-btn").addEventListener("click", () => runAutoFixAll(false));
@@ -601,6 +791,31 @@ $("kb-learn-form").addEventListener("submit", async (e) => {
     e.target.reset();
     toast("Verified pattern saved to offline KB!", "ok");
     loadKnowledgeBase("");
+  } catch (err) {
+    toast(err.message, "err");
+  }
+});
+
+$("mobile-scan-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const report = await api("/api/mobile/scan", {
+      method: "POST",
+      body: JSON.stringify({
+        device_type: "mobile",
+        os_name: $("mob-os").value,
+        os_version: $("mob-ver").value.trim() || "15",
+        ram_percent: Number($("mob-ram").value),
+        disk_total_gb: Number($("mob-disk-total").value),
+        disk_free_gb: Number($("mob-disk-free").value),
+        battery_percent: Number($("mob-batt").value),
+        battery_plugged: false,
+      }),
+    });
+    renderReport(report);
+    loadReports();
+    switchView("issues");
+    toast(`Mobile check complete — Health ${report.health_score}/100`, "ok");
   } catch (err) {
     toast(err.message, "err");
   }

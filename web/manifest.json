@@ -1,0 +1,26 @@
+{
+  "name": "Sentinel AI — Device Health & Security",
+  "short_name": "Sentinel AI",
+  "description": "Privacy-first AI device diagnostic, security, and 3-level safe repair app for Windows, Android, iOS & Tablets.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#070d18",
+  "theme_color": "#0f1726",
+  "categories": ["utilities", "productivity", "security"],
+  "icons": [
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

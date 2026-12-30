@@ -12,7 +12,7 @@
 
 Sentinel AI is an intelligent, privacy-first device diagnostic, security, and 3-level safe repair software built to keep laptops, desktops, and supported devices healthy.
 
-Download the [Windows Release (v2.0.0)](https://github.com/kaustubhbendre/sentinel-ai/releases/latest).
+Download the [Windows Release (v2.1.0)](https://github.com/kaustubhbendre/sentinel-ai/releases/latest).
 
 **This software is free and open-source under the MIT License.** You can fork, run, or customize it for your own use. Please don't forget to leave a ⭐ if you like Sentinel AI!
 
@@ -21,7 +21,11 @@ Download the [Windows Release (v2.0.0)](https://github.com/kaustubhbendre/sentin
 ## Features
 
 ✅ Open source (MIT licensed — free to use and customize)  
-✅ Real-time device scanning (CPU, RAM, storage, battery, uptime, temp files, risky ports & Windows security posture)  
+✅ Real-time device scanning + **live CPU / RAM / Storage / Battery telemetry strip**  
+✅ **Health Score Trend chart** tracking device health across encrypted scans  
+✅ **Installable Mobile App (PWA)** — add Sentinel AI directly to Android, iOS & tablet home screens with offline app shell & native-like bottom navigation  
+✅ **Pro Cyber-Glass UI** with smooth subtle animations, radar scan indicator, count-up radial gauges & `prefers-reduced-motion` support  
+✅ One-click **Copy Diagnostic Summary** for sharing cleanly with repair technicians  
 ✅ 3-level safe repair system (Level 1 auto-fix minor, Level 2 user-approved moderate, Level 3 expert guidance)  
 ✅ Dry-run preview before cleaning stale OS temporary files  
 ✅ Offline SQLite FTS5 knowledge base with optional Groq AI plain-English explanations  
@@ -53,7 +57,7 @@ python main.py --json           # Export scan report as JSON
 python main.py --web            # Start FastAPI server only
 python main.py --legacy         # Run legacy multi-agent demo loop
 python build_exe.py             # Build standalone Windows SentinelAI.exe
-pytest tests -v                 # Run automated test suite (47 tests)
+pytest tests -v                 # Run automated test suite (48 tests)
 ```
 
 Optional: copy `.env.example` to `.env` and add `GROQ_API_KEY` for live Groq LLM explanations (works 100% offline without it).
@@ -75,10 +79,18 @@ sentinel-ai/
 └── main.py         # Unified CLI & server entrypoint
 ```
 
-## Integrity (v2.0.0)
+## Mobile App Installation (Android & iOS)
 
-`SentinelAI.exe` SHA-256:  
-`579831FD1F5B4CE51A845B14B6F595C7BDCF138D9828284470BAE6275DC2F552`
+Sentinel AI ships as an **installable Progressive Web App (PWA)** with full-screen standalone mode and offline shell caching:
+- **Android (Chrome):** Open Sentinel AI → tap **⋮** → **Install app / Add to Home screen**.
+- **iPhone / iPad (Safari):** Open Sentinel AI → tap **Share (↑)** → **Add to Home Screen**.
+- **Desktop (Chrome / Edge):** Click **Install App** in the sidebar footer.
+
+> *Platform note:* Mobile OS sandboxes (Android/iOS) only permit reading safe device telemetry (battery, storage, RAM, OS security status). Inside the **Mobile App** tab, users can run a quick permitted check connected directly to `POST /api/mobile/scan`.
+
+## Integrity (v2.1.0)
+
+`SentinelAI.exe` SHA-256: *(updated upon each release build — check the [latest release page](https://github.com/kaustubhbendre/sentinel-ai/releases/latest))*
 
 ## Author
 
