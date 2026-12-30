@@ -294,7 +294,7 @@ function renderTrendChart(scans) {
   const areaPath = `${linePath} L${pts[pts.length - 1].x.toFixed(1)},${height - pad} L${pts[0].x.toFixed(1)},${height - pad} Z`;
 
   wrap.innerHTML = `
-    <svg viewBox="0 0 ${width} ${height}" class="trend-svg" preserveAspectRatio="none">
+    <svg viewBox="0 0 ${width} ${height}" class="trend-svg" preserveAspectRatio="xMidYMid meet">
       <defs>
         <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.32"/>

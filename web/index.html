@@ -444,7 +444,7 @@
             <ul class="check-list">
               <li><span class="dot dot-ok"></span><span><strong>Android (Chrome):</strong> Tap menu (⋮) → <em>Add to Home screen / Install app</em>.</span></li>
               <li><span class="dot dot-ok"></span><span><strong>iPhone / iPad (Safari):</strong> Tap Share (↑) → <em>Add to Home Screen</em>.</span></li>
-              <li><span class="dot dot-ok"></span><span><strong>Windows / Mac (Edge/Chrome):</strong> Click the install icon in the address bar or button below.</span></li>
+              <li><span class="dot dot-ok"></span><span><strong>Windows / Mac (Edge/Chrome):</strong> Click the install icon in the address bar (or the <em>Install App</em> button when available).</span></li>
             </ul>
             <button type="button" id="mobile-install-btn" class="btn btn-primary mt-16 hidden">Install Sentinel AI App</button>
             <p id="mobile-install-status" class="muted tiny mt-16">Offline app shell &amp; service worker ready.</p>
@@ -455,15 +455,27 @@
             <h3 style="margin:10px 0 6px;">Run Permitted Phone Diagnostics</h3>
             <p class="muted small">Submit your phone or tablet health stats into the Sentinel AI engine to get instant Level 1 / 2 / 3 guidance saved to encrypted history.</p>
             <form id="mobile-scan-form" class="learn-grid">
-              <select id="mob-os">
-                <option value="Android">Android</option>
-                <option value="iOS">iOS / iPadOS</option>
-              </select>
-              <input id="mob-ver" placeholder="OS Version (e.g. 15)" value="15" required>
-              <input id="mob-ram" type="number" min="0" max="100" placeholder="RAM Used %" value="68" required>
-              <input id="mob-disk-total" type="number" min="1" placeholder="Total Storage GB" value="128" required>
-              <input id="mob-disk-free" type="number" min="0" placeholder="Free Storage GB" value="18" required>
-              <input id="mob-batt" type="number" min="0" max="100" placeholder="Battery %" value="24" required>
+              <label class="field"><span>Platform</span>
+                <select id="mob-os">
+                  <option value="Android">Android</option>
+                  <option value="iOS">iOS / iPadOS</option>
+                </select>
+              </label>
+              <label class="field"><span>OS Version</span>
+                <input id="mob-ver" placeholder="e.g. 15" value="15" required>
+              </label>
+              <label class="field"><span>RAM Used (%)</span>
+                <input id="mob-ram" type="number" min="0" max="100" value="68" required>
+              </label>
+              <label class="field"><span>Total Storage (GB)</span>
+                <input id="mob-disk-total" type="number" min="1" value="128" required>
+              </label>
+              <label class="field"><span>Free Storage (GB)</span>
+                <input id="mob-disk-free" type="number" min="0" value="18" required>
+              </label>
+              <label class="field"><span>Battery (%)</span>
+                <input id="mob-batt" type="number" min="0" max="100" value="24" required>
+              </label>
               <button type="submit" class="btn btn-emerald btn-sm">Analyze Phone Health</button>
             </form>
           </div>
